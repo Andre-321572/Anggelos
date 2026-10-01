@@ -1,0 +1,41 @@
+<?php
+
+use App\Http\Controllers\Admin\AdminDashboardController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return redirect()->route('admin.dashboard');
+});
+
+// Authentification Admin Web
+Route::get('/admin/login', [AdminDashboardController::class, 'showLoginForm'])->name('admin.login');
+Route::post('/admin/login', [AdminDashboardController::class, 'login']);
+Route::post('/admin/logout', [AdminDashboardController::class, 'logout'])->name('admin.logout');
+Route::get('/login', [AdminDashboardController::class, 'showLoginForm'])->name('login');
+
+// Espace Admin Protégé
+Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/couriers', [AdminDashboardController::class, 'couriers'])->name('couriers');
+    Route::get('/couriers/{id}', [AdminDashboardController::class, 'showCourier'])->name('couriers.show');
+    Route::post('/couriers/{id}/approve', [AdminDashboardController::class, 'approveCourier'])->name('couriers.approve');
+    Route::post('/couriers/{id}/reject', [AdminDashboardController::class, 'rejectCourier'])->name('couriers.reject');
+    Route::get('/deliveries', [AdminDashboardController::class, 'deliveries'])->name('deliveries');
+    Route::get('/finance', [AdminDashboardController::class, 'finance'])->name('finance');
+    Route::post('/payouts/{id}/approve', [AdminDashboardController::class, 'approvePayout'])->name('payouts.approve');
+    Route::post('/payouts/{id}/reject', [AdminDashboardController::class, 'rejectPayout'])->name('payouts.reject');
+    Route::get('/agencies', [AdminDashboardController::class, 'agencies'])->name('agencies');
+    Route::post('/agencies', [AdminDashboardController::class, 'storeAgency'])->name('agencies.store');
+
+    Route::get('/disputes', [AdminDashboardController::class, 'disputes'])->name('disputes');
+    Route::post('/disputes/{id}/resolve', [AdminDashboardController::class, 'resolveDispute'])->name('disputes.resolve');
+
+    Route::get('/merchants', [AdminDashboardController::class, 'merchants'])->name('merchants');
+    Route::post('/merchants/{id}/toggle', [AdminDashboardController::class, 'toggleMerchantKey'])->name('merchants.toggle');
+
+    Route::get('/pricing', [AdminDashboardController::class, 'pricingSettings'])->name('pricing');
+    Route::post('/pricing', [AdminDashboardController::class, 'updatePricingSettings'])->name('pricing.update');
+
+    Route::get('/reports', [AdminDashboardController::class, 'reports'])->name('reports');
+    Route::get('/reports/export-csv', [AdminDashboardController::class, 'exportReportsCsv'])->name('reports.export');
+});

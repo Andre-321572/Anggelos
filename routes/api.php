@@ -1,0 +1,66 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ClientDeliveryController;
+use App\Http\Controllers\Api\CourierController;
+use App\Http\Controllers\Api\MerchantApiController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| API Routes - Anggelos Delivery System
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('v1')->group(function () {
+    // Authentification publique
+    Route::post('/register/client', [AuthController::class, 'registerClient']);
+    Route::post('/register/courier', [AuthController::class, 'registerCourier']);
+    Route::post('/login', [AuthController::class, 'login']);
+
+    // Routes protégées par Sanctum
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/user/push-token', [AuthController::class, 'savePushToken']);
+        Route::post('/user/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/user/change-password', [AuthController::class, 'changePassword']);
+
+        // Routes Client
+        Route::prefix('client')->group(function () {
+            Route::post('/deliveries/estimate-price', [ClientDeliveryController::class, 'estimatePrice']);
+            Route::post('/deliveries', [ClientDeliveryController::class, 'createDelivery']);
+            Route::post('/deliveries/batch', [ClientDeliveryController::class, 'createBatchDeliveries']);
+            Route::get('/deliveries', [ClientDeliveryController::class, 'myDeliveries']);
+            Route::get('/deliveries/{id}', [ClientDeliveryController::class, 'showDelivery']);
+            Route::post('/deliveries/{id}/cancel', [ClientDeliveryController::class, 'cancelDelivery']);
+            Route::post('/deliveries/{id}/rate', [ClientDeliveryController::class, 'rateDelivery']);
+        });
+
+        // Routes Marchand E-Commerce (Gestion des Clés API & Webhooks)
+        Route::prefix('merchant')->group(function () {
+            Route::post('/keys', [MerchantApiController::class, 'generateApiKey']);
+            Route::get('/keys', [MerchantApiController::class, 'getApiKey']);
+        });
+
+        // Routes Livreur
+        Route::prefix('courier')->group(function () {
+            Route::post('/toggle-online', [CourierController::class, 'toggleOnline']);
+            Route::post('/update-location', [CourierController::class, 'updateLocation']);
+            Route::get('/available-orders', [CourierController::class, 'availableOrders']);
+            Route::post('/deliveries/{id}/accept', [CourierController::class, 'acceptDelivery']);
+            Route::post('/deliveries/{id}/update-status', [CourierController::class, 'updateDeliveryStatus']);
+            Route::post('/deliveries/{id}/complete-otp', [CourierController::class, 'completeDeliveryWithOtp']);
+            Route::get('/my-deliveries', [CourierController::class, 'myDeliveries']);
+            Route::get('/wallet', [CourierController::class, 'getWallet']);
+            Route::post('/wallet/settings', [CourierController::class, 'updateWalletSettings']);
+            Route::post('/wallet/payout', [CourierController::class, 'requestPayout']);
+        });
+    });
+
+    // Endpoints API Marchand publics sécurisés par Header X-Api-Key
+    Route::prefix('merchant-api')->group(function () {
+        Route::post('/deliveries', [MerchantApiController::class, 'createDeliveryFromApi']);
+        Route::get('/deliveries/{trackingCode}', [MerchantApiController::class, 'getDeliveryStatusFromApi']);
+    });
+});
