@@ -1,0 +1,48 @@
+name: Deploy to LWS Server
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  web-deploy:
+    name: FTP Deployment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, sqlite3
+          coverage: none
+
+      - name: Install Vendor Dependencies
+        run: composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
+
+      - name: Clear Cache Files
+        run: |
+          rm -f bootstrap/cache/packages.php
+          rm -f bootstrap/cache/services.php
+          rm -f bootstrap/cache/config.php
+
+      - name: Sync Files via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ./Anggelos-app/
+          exclude: |
+            - '**/.git/*'
+            - '**/.git/**'
+            - 'mobile/**'
+            - 'node_modules/**'
+            - '.env'
+            - '.env.example'
+            - 'phpunit.xml'
+            - 'README.md'
+            - 'tests/**'
+            - 'storage/*.sqlite'
