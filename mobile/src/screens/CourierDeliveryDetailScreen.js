@@ -3,7 +3,21 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Linkin
 import { WebView } from 'react-native-webview';
 import { courierService, paymentService } from '../services/api';
 import { MAP_ORIGIN } from '../services/geo';
-import { PAYMENT_METHODS, formatFcfa, statusColor, statusLabel, vehicleLabel } from '../utils/labels';
+import Icon from '../components/Icon';
+import StatusBarBlue from '../components/StatusBarBlue';
+import { buildRouteMapHtml } from '../components/routeMap';
+import { colors, common } from '../theme';
+import {
+  PAYMENT_METHODS,
+  PAYMENT_ICONS,
+  formatFcfa,
+  statusColor,
+  statusIcon,
+  statusLabel,
+  statusSoft,
+  vehicleIcon,
+  vehicleLabel,
+} from '../utils/labels';
 
 const ATTEMPT_PROBLEM = {
   failed: 'La dernière demande a été refusée.',
@@ -166,7 +180,7 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
       });
 
       Alert.alert(
-        '🎉 Livraison validée !',
+        'Livraison validée',
         `${formatFcfa(res.courier_earnings)} ajoutés à vos gains. Solde : ${formatFcfa(res.current_balance)}.`
       );
       setOtpInput('');
@@ -186,21 +200,30 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
     if (phone) Linking.openURL(`tel:${phone}`);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#10b981" />
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity style={styles.headerBtn} onPress={onBack} accessibilityLabel="Retour">
+        <Icon name="arrow-left" size={15} color={colors.white} />
+      </TouchableOpacity>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.headerTitle}>Course {delivery?.tracking_code || ''}</Text>
+        {!!delivery && <Text style={styles.headerSub}>{statusLabel(delivery.status)}</Text>}
       </View>
-    );
-  }
+    </View>
+  );
 
-  if (!delivery) {
+  if (loading || !delivery) {
     return (
-      <View style={styles.centerContainer}>
-        <Text style={styles.infoText}>Course introuvable.</Text>
-        <TouchableOpacity style={[styles.backBtn, { marginTop: 16 }]} onPress={onBack}>
-          <Text style={styles.backText}>&larr; Retour</Text>
-        </TouchableOpacity>
+      <View style={common.screen}>
+        <StatusBarBlue />
+        {header}
+        <View style={styles.center}>
+          {loading ? (
+            <ActivityIndicator size="large" color={colors.primary} />
+          ) : (
+            <Text style={styles.mutedText}>Course introuvable.</Text>
+          )}
+        </View>
       </View>
     );
   }
@@ -214,173 +237,149 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
   const earnings = Math.round((delivery.delivery_fee || 0) * 0.85);
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-          <Text style={styles.backText}>&larr; Retour</Text>
-        </TouchableOpacity>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.headerCode}>{delivery.tracking_code}</Text>
-          <Text style={[styles.headerStatus, { color: statusColor(status) }]}>{statusLabel(status)}</Text>
-        </View>
-      </View>
-
-      <View style={styles.mapContainer}>
-        <WebView
-          originWhitelist={['*']}
-          source={{ html: buildRouteMap(delivery), baseUrl: MAP_ORIGIN }}
-          style={styles.webview}
-        />
-      </View>
+    <View style={common.screen}>
+      <StatusBarBlue />
+      {header}
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.mapContainer}>
+          <WebView
+            originWhitelist={['*']}
+            source={{ html: buildRouteMapHtml(delivery), baseUrl: MAP_ORIGIN }}
+            style={{ flex: 1 }}
+          />
+        </View>
+
         {/* Étape 1 : récupérer le colis */}
         {goingToPickup && (
-          <View style={styles.stepCard}>
-            <Text style={styles.stepTitle}>Étape 1 · Récupérer le colis</Text>
-            <Text style={styles.infoTitle}>🟢 Point de ramassage</Text>
-            <Text style={styles.infoText}>{delivery.pickup_address}</Text>
-            {!!delivery.parcel_description && <Text style={styles.mutedText}>📦 {delivery.parcel_description}</Text>}
+          <View style={styles.card}>
+            <StepTitle number={1} title="Récupérer le colis" />
+            <AddressLine icon="circle" color={colors.pickup} label="Point de ramassage" value={delivery.pickup_address} />
+            {!!delivery.parcel_description && (
+              <AddressLine icon="box" color={colors.textMuted} label="Colis" value={delivery.parcel_description} />
+            )}
 
-            <View style={styles.navRow}>
-              <TouchableOpacity
-                style={styles.navBtn}
-                onPress={() => handleOpenNavigation(delivery.pickup_latitude, delivery.pickup_longitude)}>
-                <Text style={styles.navBtnText}>🗺️ Itinéraire</Text>
-              </TouchableOpacity>
+            <View style={styles.btnRow}>
+              <SmallButton icon="directions" label="Itinéraire" onPress={() => handleOpenNavigation(delivery.pickup_latitude, delivery.pickup_longitude)} />
               {!!delivery.client?.phone && (
-                <TouchableOpacity style={[styles.navBtn, styles.navBtnAlt]} onPress={() => handleCall(delivery.client.phone)}>
-                  <Text style={styles.navBtnText}>📞 Appeler l'expéditeur</Text>
-                </TouchableOpacity>
+                <SmallButton icon="phone" label="Appeler l'expéditeur" onPress={() => handleCall(delivery.client.phone)} />
               )}
             </View>
 
-            <Text style={styles.lockedNote}>
-              🔒 L'adresse exacte et le numéro du destinataire s'affichent après la récupération du colis.
-            </Text>
+            <View style={styles.noteBox}>
+              <Icon name="lock" size={12} color={colors.textMuted} />
+              <Text style={styles.noteText}>
+                Le nom et le numéro du destinataire s'affichent après la récupération du colis.
+              </Text>
+            </View>
 
-            <TouchableOpacity style={styles.primaryBtn} onPress={confirmPickup} disabled={updating}>
-              {updating ? <ActivityIndicator color="#0f172a" /> : <Text style={styles.primaryBtnText}>📦 J'ai récupéré le colis</Text>}
-            </TouchableOpacity>
+            <PrimaryButton icon="box" label="J'ai récupéré le colis" onPress={confirmPickup} loading={updating} />
           </View>
         )}
 
-        {/* Étape 2 : livrer, encaisser, valider */}
+        {/* Étape 2 : livrer */}
         {atDestinationStep && (
           <>
-            <View style={styles.stepCard}>
-              <Text style={styles.stepTitle}>Étape 2 · Livrer au destinataire</Text>
-              <Text style={styles.infoTitle}>🔴 Adresse de livraison</Text>
-              <Text style={styles.infoText}>{delivery.dropoff_address}</Text>
+            <View style={styles.card}>
+              <StepTitle number={2} title="Livrer au destinataire" />
+              <AddressLine icon="map-marker-alt" color={colors.dropoff} label="Adresse de livraison" value={delivery.dropoff_address} />
 
               {!!delivery.recipient_phone && (
                 <View style={styles.recipientBox}>
+                  <View style={styles.recipientAvatar}>
+                    <Icon name="user" size={14} color={colors.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.recipientName}>👤 {delivery.recipient_name}</Text>
+                    <Text style={styles.recipientName}>{delivery.recipient_name}</Text>
                     <Text style={styles.recipientPhone}>{delivery.recipient_phone}</Text>
                   </View>
                   <TouchableOpacity style={styles.callBtn} onPress={() => handleCall(delivery.recipient_phone)}>
-                    <Text style={styles.callBtnText}>📞 Appeler</Text>
+                    <Icon name="phone" size={14} color={colors.white} />
                   </TouchableOpacity>
                 </View>
               )}
 
-              <View style={styles.navRow}>
-                <TouchableOpacity
-                  style={styles.navBtn}
-                  onPress={() => handleOpenNavigation(delivery.dropoff_latitude, delivery.dropoff_longitude)}>
-                  <Text style={styles.navBtnText}>🗺️ Itinéraire</Text>
-                </TouchableOpacity>
+              <View style={styles.btnRow}>
+                <SmallButton icon="directions" label="Itinéraire" onPress={() => handleOpenNavigation(delivery.dropoff_latitude, delivery.dropoff_longitude)} />
                 {status === 'picked_up' && (
-                  <TouchableOpacity
-                    style={[styles.navBtn, styles.navBtnAlt]}
-                    onPress={() => changeStatus('in_transit')}
-                    disabled={updating}>
-                    <Text style={styles.navBtnText}>🛵 Je suis en route</Text>
-                  </TouchableOpacity>
+                  <SmallButton icon="shipping-fast" label="Je suis en route" onPress={() => changeStatus('in_transit')} disabled={updating} />
                 )}
               </View>
             </View>
 
-            {/* Encaissement des frais */}
-            <View style={styles.stepCard}>
-              <Text style={styles.stepTitle}>Étape 3 · Encaisser {formatFcfa(delivery.delivery_fee)}</Text>
+            {/* Étape 3 : encaisser */}
+            <View style={styles.card}>
+              <StepTitle number={3} title={`Encaisser ${formatFcfa(delivery.delivery_fee)}`} />
 
               {billedToMerchant ? (
-                <Text style={styles.paidText}>✓ Course facturée au marchand : rien à encaisser.</Text>
+                <StatusLine icon="check-circle" color={colors.success} text="Course facturée au marchand : rien à encaisser." />
               ) : isPaid ? (
-                <Text style={styles.paidText}>✓ Frais encaissés ({PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method})</Text>
+                <StatusLine
+                  icon="check-circle"
+                  color={colors.success}
+                  text={`Frais encaissés (${PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method})`}
+                />
               ) : paymentPending ? (
                 <View style={styles.pendingBox}>
-                  <ActivityIndicator color="#f59e0b" />
+                  <ActivityIndicator color={colors.warning} />
                   <Text style={styles.pendingText}>
-                    En attente de validation sur le téléphone du payeur ({PAYMENT_METHODS[delivery.payment_method]}). Cette page se met à jour toute seule.
+                    En attente de validation sur le téléphone du payeur ({PAYMENT_METHODS[delivery.payment_method]}). Mise à jour automatique.
                   </Text>
                 </View>
               ) : (
                 <>
-                  <Text style={styles.mutedText}>
-                    Le client a choisi : {PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method}
-                  </Text>
+                  <View style={styles.chosenMethod}>
+                    <Icon name={PAYMENT_ICONS[delivery.payment_method] || 'money-bill-wave'} size={13} color={colors.textMuted} />
+                    <Text style={styles.mutedText}>
+                      Choix du client : <Text style={styles.strong}>{PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method}</Text>
+                    </Text>
+                  </View>
                   {latestAttempt && ATTEMPT_PROBLEM[latestAttempt.status] && (
-                    <Text style={styles.warningText}>⚠️ {ATTEMPT_PROBLEM[latestAttempt.status]} Vous pouvez réessayer.</Text>
+                    <StatusLine icon="exclamation-triangle" color={colors.warning} text={`${ATTEMPT_PROBLEM[latestAttempt.status]} Vous pouvez réessayer.`} />
                   )}
 
-                  <TouchableOpacity style={styles.primaryBtn} onPress={confirmCash} disabled={paying}>
-                    {paying && !showMobileMoney ? (
-                      <ActivityIndicator color="#0f172a" />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>💵 Espèces reçues</Text>
-                    )}
-                  </TouchableOpacity>
+                  <PrimaryButton icon="money-bill-wave" label="Espèces reçues" onPress={confirmCash} loading={paying && !showMobileMoney} color={colors.success} />
 
                   {mobileMethods.length > 0 ? (
                     !showMobileMoney ? (
-                      <TouchableOpacity style={styles.secondaryBtn} onPress={() => setShowMobileMoney(true)}>
-                        <Text style={styles.secondaryBtnText}>📱 Payer par Mobile Money</Text>
-                      </TouchableOpacity>
+                      <OutlineButton icon="mobile-alt" label="Payer par Mobile Money" onPress={() => setShowMobileMoney(true)} />
                     ) : (
                       <View style={styles.mmBox}>
-                        <View style={styles.chipsRow}>
+                        <View style={styles.segment}>
                           {mobileMethods.map((m) => (
                             <TouchableOpacity
                               key={m.code}
-                              style={[styles.chip, mmMethod === m.code && styles.chipActive]}
+                              style={[styles.segmentItem, mmMethod === m.code && styles.segmentItemActive]}
                               onPress={() => setMmMethod(m.code)}>
-                              <Text style={[styles.chipText, mmMethod === m.code && styles.chipTextActive]}>{m.label}</Text>
+                              <Text style={[styles.segmentText, mmMethod === m.code && styles.segmentTextActive]}>{m.label}</Text>
                             </TouchableOpacity>
                           ))}
                         </View>
-                        <Text style={styles.inputLabel}>Numéro du payeur</Text>
+                        <Text style={common.label}>Numéro du payeur</Text>
                         <TextInput
-                          style={styles.input}
+                          style={common.input}
                           keyboardType="phone-pad"
-                          placeholder="ex : 90 12 34 56"
-                          placeholderTextColor="#64748b"
+                          placeholder="Ex. 90 12 34 56"
+                          placeholderTextColor={colors.textSoft}
                           value={mmPhone}
                           onChangeText={setMmPhone}
                         />
-                        <View style={styles.navRow}>
-                          <TouchableOpacity style={[styles.navBtn, styles.cancelBtn]} onPress={() => setShowMobileMoney(false)}>
-                            <Text style={styles.cancelText}>Annuler</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={[styles.navBtn, { flex: 2 }]} onPress={requestMobileMoney} disabled={paying}>
-                            {paying ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.navBtnText}>Envoyer la demande</Text>}
-                          </TouchableOpacity>
+                        <View style={styles.btnRow}>
+                          <SmallButton icon="times" label="Annuler" onPress={() => setShowMobileMoney(false)} />
+                          <SmallButton icon="paper-plane" label="Envoyer la demande" onPress={requestMobileMoney} disabled={paying} filled />
                         </View>
                       </View>
                     )
                   ) : (
-                    <Text style={styles.mutedText}>Mobile Money bientôt disponible : encaissez en espèces.</Text>
+                    <Text style={[styles.mutedText, { marginTop: 10 }]}>Mobile Money bientôt disponible : encaissez en espèces.</Text>
                   )}
                 </>
               )}
             </View>
 
-            {/* Code de remise */}
-            <View style={[styles.stepCard, !canValidate && styles.stepCardDisabled]}>
-              <Text style={styles.stepTitle}>Étape 4 · Code de remise</Text>
+            {/* Étape 4 : code de remise */}
+            <View style={[styles.card, !canValidate && styles.cardDisabled]}>
+              <StepTitle number={4} title="Code de remise" />
               <Text style={styles.mutedText}>
                 {canValidate
                   ? 'Demandez au destinataire le code à 4 chiffres que l\'expéditeur lui a transmis, puis remettez le colis.'
@@ -389,359 +388,450 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
               <TextInput
                 style={styles.otpInput}
                 placeholder="• • • •"
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textSoft}
                 keyboardType="number-pad"
                 maxLength={4}
                 value={otpInput}
                 onChangeText={setOtpInput}
                 editable={canValidate}
               />
-              <TouchableOpacity
-                style={[styles.primaryBtn, !canValidate && styles.primaryBtnDisabled]}
+              <PrimaryButton
+                icon="check"
+                label="Valider la livraison"
                 onPress={handleVerifyOtpAndDeliver}
-                disabled={updating || !canValidate}>
-                {updating ? <ActivityIndicator color="#0f172a" /> : <Text style={styles.primaryBtnText}>✓ Valider la livraison</Text>}
-              </TouchableOpacity>
+                loading={updating}
+                disabled={!canValidate}
+              />
             </View>
           </>
         )}
 
         {status === 'delivered' && (
-          <View style={styles.stepCard}>
-            <Text style={styles.stepTitle}>✓ Livraison terminée</Text>
-            <Text style={styles.infoText}>{delivery.dropoff_address}</Text>
-            <Text style={styles.feeText}>{formatFcfa(earnings)} de gains</Text>
+          <View style={styles.card}>
+            <StatusLine icon="check-circle" color={colors.success} text="Livraison terminée" big />
+            <Text style={styles.earningsText}>{formatFcfa(earnings)} de gains</Text>
           </View>
         )}
 
         {status === 'cancelled' && (
-          <View style={styles.stepCard}>
-            <Text style={[styles.stepTitle, { color: '#f43f5e' }]}>Course annulée</Text>
-            <Text style={styles.mutedText}>Cette course a été annulée, rien à faire.</Text>
+          <View style={styles.card}>
+            <StatusLine icon="times-circle" color={colors.danger} text="Course annulée : rien à faire." big />
           </View>
         )}
 
         {/* Récapitulatif */}
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Trajet</Text>
-          <Text style={styles.infoText}>🟢 {delivery.pickup_address}</Text>
-          <Text style={styles.infoText}>🔴 {delivery.dropoff_address}</Text>
-          <Text style={[styles.infoTitle, { marginTop: 10 }]}>Vos gains sur cette course (85 %)</Text>
-          <Text style={styles.feeText}>
-            {formatFcfa(earnings)} <Text style={styles.mutedInline}>sur {formatFcfa(delivery.delivery_fee)} · {vehicleLabel(delivery.vehicle_type)}</Text>
-          </Text>
+        <View style={styles.card}>
+          <Text style={styles.summaryTitle}>Récapitulatif</Text>
+          <AddressLine icon="circle" color={colors.pickup} label="Ramassage" value={delivery.pickup_address} />
+          <AddressLine icon="map-marker-alt" color={colors.dropoff} label="Livraison" value={delivery.dropoff_address} />
+          <View style={styles.summaryRow}>
+            <View style={styles.summaryChip}>
+              <Icon name={vehicleIcon(delivery.vehicle_type)} size={11} color={colors.textMuted} />
+              <Text style={styles.summaryChipText}>{vehicleLabel(delivery.vehicle_type)}</Text>
+            </View>
+            <View style={[styles.summaryChip, { backgroundColor: statusSoft(status) }]}>
+              <Icon name={statusIcon(status)} size={11} color={statusColor(status)} />
+              <Text style={[styles.summaryChipText, { color: statusColor(status) }]}>{statusLabel(status)}</Text>
+            </View>
+          </View>
+          <View style={styles.earningsRow}>
+            <Text style={styles.mutedText}>Vos gains (85 % de {formatFcfa(delivery.delivery_fee)})</Text>
+            <Text style={styles.earningsValue}>{formatFcfa(earnings)}</Text>
+          </View>
         </View>
       </ScrollView>
     </View>
   );
 }
 
-// Texte sûr dans la page de la carte (les adresses sont saisies par les clients)
-const escapeHtml = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const jsString = (value) => JSON.stringify(escapeHtml(value)).replace(/</g, '\\u003c');
+function StepTitle({ number, title }) {
+  return (
+    <View style={styles.stepTitleRow}>
+      <View style={styles.stepNumber}>
+        <Text style={styles.stepNumberText}>{number}</Text>
+      </View>
+      <Text style={styles.stepTitle}>{title}</Text>
+    </View>
+  );
+}
 
-function buildRouteMap(delivery) {
-  const pickup = [Number(delivery.pickup_latitude), Number(delivery.pickup_longitude)];
-  const dropoff = [Number(delivery.dropoff_latitude), Number(delivery.dropoff_longitude)];
+function AddressLine({ icon, color, label, value }) {
+  return (
+    <View style={styles.addressLine}>
+      <Icon name={icon} size={12} color={color} style={styles.addressIcon} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.addressLabel}>{label}</Text>
+        <Text style={styles.addressValue}>{value}</Text>
+      </View>
+    </View>
+  );
+}
 
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <style>html, body, #map { height: 100%; margin: 0; padding: 0; }</style>
-</head>
-<body>
-  <div id="map"></div>
-  <script>
-    var map = L.map('map', { zoomControl: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-    var pickup = ${JSON.stringify(pickup)};
-    var dropoff = ${JSON.stringify(dropoff)};
-    L.circleMarker(pickup, { radius: 10, color: '#fff', weight: 3, fillColor: '#10b981', fillOpacity: 1 })
-      .addTo(map).bindPopup('<b>Ramassage</b><br>' + ${jsString(delivery.pickup_address)});
-    L.circleMarker(dropoff, { radius: 10, color: '#fff', weight: 3, fillColor: '#f43f5e', fillOpacity: 1 })
-      .addTo(map).bindPopup('<b>Livraison</b><br>' + ${jsString(delivery.dropoff_address)});
-    var line = L.polyline([pickup, dropoff], { color: '#0052cc', weight: 3, dashArray: '6 8' }).addTo(map);
-    map.fitBounds(line.getBounds(), { padding: [30, 30], maxZoom: 16 });
-  </script>
-</body>
-</html>`;
+function StatusLine({ icon, color, text, big = false }) {
+  return (
+    <View style={styles.statusLine}>
+      <Icon name={icon} size={big ? 18 : 14} color={color} />
+      <Text style={[styles.statusLineText, { color }, big && { fontSize: 16 }]}>{text}</Text>
+    </View>
+  );
+}
+
+function PrimaryButton({ icon, label, onPress, loading = false, disabled = false, color = colors.primary }) {
+  return (
+    <TouchableOpacity
+      style={[styles.primaryBtn, { backgroundColor: disabled ? colors.textSoft : color }]}
+      onPress={onPress}
+      disabled={loading || disabled}>
+      {loading ? (
+        <ActivityIndicator color={colors.white} />
+      ) : (
+        <>
+          <Icon name={icon} size={14} color={colors.white} />
+          <Text style={styles.primaryBtnText}>{label}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+function OutlineButton({ icon, label, onPress }) {
+  return (
+    <TouchableOpacity style={styles.outlineBtn} onPress={onPress}>
+      <Icon name={icon} size={14} color={colors.primary} />
+      <Text style={styles.outlineBtnText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function SmallButton({ icon, label, onPress, disabled = false, filled = false }) {
+  return (
+    <TouchableOpacity
+      style={[styles.smallBtn, filled && styles.smallBtnFilled]}
+      onPress={onPress}
+      disabled={disabled}>
+      <Icon name={icon} size={12} color={filled ? colors.white : colors.primary} />
+      <Text style={[styles.smallBtnText, filled && { color: colors.white }]}>{label}</Text>
+    </TouchableOpacity>
+  );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    paddingTop: 40,
-  },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   header: {
+    ...common.header,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    gap: 12,
   },
-  backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    backgroundColor: '#1e293b',
-    borderRadius: 8,
+  headerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  backText: {
-    color: '#ffffff',
+  headerTitle: {
+    color: colors.white,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  headerSub: {
+    color: 'rgba(255,255,255,0.85)',
     fontSize: 12,
-    fontWeight: 'bold',
+    marginTop: 2,
   },
-  headerCode: {
-    color: '#10b981',
-    fontWeight: 'bold',
-    fontSize: 16,
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerStatus: {
-    fontSize: 12,
-    fontWeight: 'bold',
+  content: {
+    padding: 16,
+    paddingBottom: 40,
   },
   mapContainer: {
     height: 190,
-    marginHorizontal: 20,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#334155',
-  },
-  webview: {
-    flex: 1,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  stepCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
+    borderColor: colors.border,
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
   },
-  stepCardDisabled: {
-    opacity: 0.55,
+  card: {
+    ...common.card,
+    marginBottom: 14,
   },
-  stepTitle: {
-    color: '#10b981',
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 10,
+  cardDisabled: {
+    opacity: 0.6,
   },
-  navRow: {
+  stepTitleRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    marginTop: 12,
+    marginBottom: 12,
   },
-  navBtn: {
-    flex: 1,
-    backgroundColor: '#3b82f6',
-    borderRadius: 10,
-    paddingVertical: 10,
+  stepNumber: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navBtnAlt: {
-    backgroundColor: '#334155',
+  stepNumberText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '800',
   },
-  navBtnText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: 'bold',
+  stepTitle: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
   },
-  cancelBtn: {
-    backgroundColor: '#334155',
+  addressLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 10,
   },
-  cancelText: {
-    color: '#cbd5e1',
-    fontWeight: 'bold',
-    fontSize: 12,
+  addressIcon: {
+    width: 14,
+    textAlign: 'center',
+    marginTop: 3,
   },
-  lockedNote: {
-    color: '#94a3b8',
+  addressLabel: {
+    color: colors.textSoft,
     fontSize: 11,
+    fontWeight: '600',
+  },
+  addressValue: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  btnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  smallBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 10,
+    paddingVertical: 10,
+    backgroundColor: colors.primarySoft,
+  },
+  smallBtnFilled: {
+    backgroundColor: colors.primary,
+  },
+  smallBtnText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  noteBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: colors.bg,
+  },
+  noteText: {
+    flex: 1,
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
   },
   primaryBtn: {
-    backgroundColor: '#10b981',
-    borderRadius: 12,
-    paddingVertical: 13,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-  },
-  primaryBtnDisabled: {
-    backgroundColor: '#334155',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginTop: 14,
   },
   primaryBtnText: {
-    color: '#0f172a',
-    fontWeight: 'bold',
-    fontSize: 14,
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '700',
   },
-  secondaryBtn: {
+  outlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     borderRadius: 12,
     paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#38bdf8',
+    marginTop: 10,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
   },
-  secondaryBtnText: {
-    color: '#38bdf8',
-    fontWeight: 'bold',
-    fontSize: 13,
+  outlineBtnText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '700',
   },
   recipientBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
+    gap: 12,
     padding: 12,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: '#10b981',
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    marginTop: 4,
+  },
+  recipientAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   recipientName: {
-    color: '#ffffff',
+    color: colors.text,
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   recipientPhone: {
-    color: '#cbd5e1',
+    color: colors.textMuted,
     fontSize: 13,
-    marginTop: 2,
+    marginTop: 1,
   },
   callBtn: {
-    backgroundColor: '#10b981',
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  callBtnText: {
-    color: '#0f172a',
-    fontWeight: 'bold',
-    fontSize: 12,
+  statusLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
   },
-  paidText: {
-    color: '#10b981',
+  statusLineText: {
+    flex: 1,
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   pendingBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.warningSoft,
   },
   pendingText: {
     flex: 1,
-    color: '#fbbf24',
+    color: colors.warning,
     fontSize: 12,
+    lineHeight: 17,
   },
-  warningText: {
-    color: '#fbbf24',
-    fontSize: 12,
-    marginTop: 6,
-  },
-  mmBox: {
-    marginTop: 10,
-  },
-  chipsRow: {
+  chosenMethod: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    marginBottom: 8,
-  },
-  chip: {
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  chipActive: {
-    backgroundColor: '#38bdf8',
-    borderColor: '#38bdf8',
-  },
-  chipText: {
-    color: '#cbd5e1',
-    fontSize: 12,
-  },
-  chipTextActive: {
-    color: '#0f172a',
-    fontWeight: 'bold',
-  },
-  inputLabel: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  input: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
-    padding: 12,
-    color: '#ffffff',
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  otpInput: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
-    padding: 12,
-    color: '#ffffff',
-    fontSize: 22,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    letterSpacing: 6,
-    borderWidth: 1,
-    borderColor: '#334155',
-    marginTop: 10,
-  },
-  infoCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  infoTitle: {
-    color: '#94a3b8',
-    fontSize: 12,
-    fontWeight: 'bold',
-    marginBottom: 2,
-  },
-  infoText: {
-    color: '#ffffff',
-    fontSize: 13,
-    marginTop: 2,
   },
   mutedText: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginTop: 4,
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
   },
-  mutedInline: {
-    color: '#94a3b8',
-    fontSize: 12,
-    fontWeight: '400',
+  strong: {
+    color: colors.text,
+    fontWeight: '700',
   },
-  feeText: {
-    color: '#10b981',
-    fontSize: 16,
-    fontWeight: 'bold',
+  mmBox: {
+    marginTop: 12,
+  },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  segmentItemActive: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  segmentText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  segmentTextActive: {
+    color: colors.primary,
+  },
+  otpInput: {
+    ...common.input,
+    fontSize: 24,
+    fontWeight: '800',
+    textAlign: 'center',
+    letterSpacing: 10,
+    marginTop: 12,
+  },
+  earningsText: {
+    color: colors.success,
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+  summaryTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 8,
     marginTop: 2,
+  },
+  summaryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: colors.bg,
+  },
+  summaryChipText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  earningsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  earningsValue: {
+    color: colors.success,
+    fontSize: 17,
+    fontWeight: '800',
   },
 });

@@ -1,32 +1,39 @@
 // Libellés affichés dans l'application (les valeurs techniques restent celles de l'API)
 
 export const VEHICLES = [
-  { value: 'Motorcycle', label: 'Moto', emoji: '🏍️', hint: 'Petits colis, documents, repas' },
-  { value: 'Car', label: 'Voiture', emoji: '🚗', hint: 'Colis moyens ou fragiles' },
-  { value: 'Van', label: 'Van', emoji: '🚐', hint: 'Gros volumes, cartons' },
+  { value: 'Motorcycle', label: 'Moto', icon: 'motorcycle', hint: 'Petits colis, documents, repas' },
+  { value: 'Car', label: 'Voiture', icon: 'car', hint: 'Colis moyens ou fragiles' },
+  { value: 'Van', label: 'Van', icon: 'shuttle-van', hint: 'Gros volumes, cartons' },
 ];
 
-export const vehicleLabel = (value) => {
-  const vehicle = VEHICLES.find((v) => v.value === value);
-  return vehicle ? `${vehicle.emoji} ${vehicle.label}` : value || '';
-};
+export const vehicleOf = (value) => VEHICLES.find((v) => v.value === value);
+export const vehicleLabel = (value) => vehicleOf(value)?.label || value || '';
+export const vehicleIcon = (value) => vehicleOf(value)?.icon || 'motorcycle';
 
 export const DELIVERY_STATUS = {
-  pending: { label: 'Recherche d\'un livreur', color: '#f59e0b' },
-  accepted: { label: 'Livreur en route', color: '#38bdf8' },
-  picked_up: { label: 'Colis récupéré', color: '#38bdf8' },
-  in_transit: { label: 'En livraison', color: '#38bdf8' },
-  delivered: { label: 'Livré', color: '#10b981' },
-  cancelled: { label: 'Annulé', color: '#f43f5e' },
+  pending: { label: 'Recherche d\'un livreur', color: '#b45309', soft: '#fef3c7', icon: 'search' },
+  accepted: { label: 'Livreur en route', color: '#0052cc', soft: '#e8f0fe', icon: 'route' },
+  picked_up: { label: 'Colis récupéré', color: '#0052cc', soft: '#e8f0fe', icon: 'box' },
+  in_transit: { label: 'En livraison', color: '#0052cc', soft: '#e8f0fe', icon: 'shipping-fast' },
+  delivered: { label: 'Livré', color: '#059669', soft: '#d1fae5', icon: 'check-circle' },
+  cancelled: { label: 'Annulé', color: '#dc2626', soft: '#fee2e2', icon: 'times-circle' },
 };
 
 export const statusLabel = (status) => DELIVERY_STATUS[status]?.label || status;
-export const statusColor = (status) => DELIVERY_STATUS[status]?.color || '#94a3b8';
+export const statusColor = (status) => DELIVERY_STATUS[status]?.color || '#64748b';
+export const statusSoft = (status) => DELIVERY_STATUS[status]?.soft || '#f1f5f9';
+export const statusIcon = (status) => DELIVERY_STATUS[status]?.icon || 'circle';
 
 export const PAYMENT_METHODS = {
   cash: 'Espèces',
   mixx: 'Mixx by Yas',
   moov: 'Moov Money (Flooz)',
+};
+
+export const PAYMENT_ICONS = {
+  cash: 'money-bill-wave',
+  mixx: 'mobile-alt',
+  moov: 'mobile-alt',
 };
 
 export const PAYMENT_STATUS = {

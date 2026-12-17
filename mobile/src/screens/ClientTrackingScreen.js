@@ -3,7 +3,22 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Activity
 import { WebView } from 'react-native-webview';
 import { clientService } from '../services/api';
 import { MAP_ORIGIN } from '../services/geo';
-import { PAYMENT_METHODS, PAYMENT_STATUS, formatFcfa, statusColor, statusLabel, vehicleLabel } from '../utils/labels';
+import Icon from '../components/Icon';
+import StatusBarBlue from '../components/StatusBarBlue';
+import { buildRouteMapHtml } from '../components/routeMap';
+import { colors, common } from '../theme';
+import {
+  PAYMENT_METHODS,
+  PAYMENT_ICONS,
+  PAYMENT_STATUS,
+  formatFcfa,
+  statusColor,
+  statusIcon,
+  statusLabel,
+  statusSoft,
+  vehicleIcon,
+  vehicleLabel,
+} from '../utils/labels';
 
 const POLL_MS = 5000;
 const CLOSED = ['delivered', 'cancelled'];
@@ -36,7 +51,7 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   }, [deliveryId, isClosed]);
 
   // La carte est construite une fois ; seule la position du livreur est mise à jour
-  const mapHtml = useMemo(() => (delivery ? buildTrackingMap(delivery) : null), [delivery?.id]);
+  const mapHtml = useMemo(() => (delivery ? buildRouteMapHtml(delivery) : null), [delivery?.id]);
 
   const courier = delivery?.courier;
   const courierProfile = courier?.courier_profile;
@@ -70,11 +85,10 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
           setCancelling(true);
           try {
             await clientService.cancelDelivery(delivery.id);
-            fetchDetail();
           } catch (err) {
             Alert.alert('Annulation impossible', err.response?.data?.message || err.message);
-            fetchDetail();
           } finally {
+            fetchDetail();
             setCancelling(false);
           }
         },
@@ -85,23 +99,33 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   const rate = async (star) => {
     try {
       await clientService.rateDelivery(delivery.id, star);
-      Alert.alert('Merci !', `Vous avez donné ${star} étoile(s) à cette livraison.`);
+      Alert.alert('Merci', `Vous avez donné ${star} étoile(s) à cette livraison.`);
       fetchDetail();
     } catch (err) {
       Alert.alert('Erreur', err.response?.data?.message || 'Impossible d\'enregistrer l\'évaluation.');
     }
   };
 
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity style={styles.headerBtn} onPress={onBack} accessibilityLabel="Retour">
+        <Icon name="arrow-left" size={15} color={colors.white} />
+      </TouchableOpacity>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.headerTitle}>Suivi de la course</Text>
+        {!!delivery && <Text style={styles.headerSub}>{delivery.tracking_code}</Text>}
+      </View>
+    </View>
+  );
+
   if (loading || !delivery) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#10b981" />
-        <Text style={styles.loadingText}>Chargement du suivi…</Text>
-        {!loading && (
-          <TouchableOpacity style={[styles.backBtn, { marginTop: 16 }]} onPress={onBack}>
-            <Text style={styles.backText}>&larr; Retour</Text>
-          </TouchableOpacity>
-        )}
+      <View style={common.screen}>
+        <StatusBarBlue />
+        {header}
+        <View style={styles.center}>
+          {loading ? <ActivityIndicator size="large" color={colors.primary} /> : <Text style={styles.mutedText}>Course introuvable.</Text>}
+        </View>
       </View>
     );
   }
@@ -110,54 +134,62 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   const storageUrl = (path) => `${MAP_ORIGIN}/storage/${path}`;
 
   return (
-    <View style={styles.container}>
-      {/* Top Navigation */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-          <Text style={styles.backText}>&larr; Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerCode}>{delivery.tracking_code}</Text>
-      </View>
+    <View style={common.screen}>
+      <StatusBarBlue />
+      {header}
 
-      <View style={styles.mapContainer}>
-        <WebView
-          ref={webRef}
-          originWhitelist={['*']}
-          source={{ html: mapHtml, baseUrl: MAP_ORIGIN }}
-          onMessage={(event) => event.nativeEvent.data === 'ready' && setMapReady(true)}
-          style={styles.webview}
-        />
-      </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.mapContainer}>
+          <WebView
+            ref={webRef}
+            originWhitelist={['*']}
+            source={{ html: mapHtml, baseUrl: MAP_ORIGIN }}
+            onMessage={(event) => event.nativeEvent.data === 'ready' && setMapReady(true)}
+            style={{ flex: 1 }}
+          />
+        </View>
 
-      <ScrollView contentContainerStyle={styles.detailCard}>
-        <View style={styles.statusRow}>
-          <View style={[styles.statusDot, { backgroundColor: statusColor(status) }]} />
+        {/* Statut */}
+        <View style={[styles.statusCard, { backgroundColor: statusSoft(status) }]}>
+          <Icon name={statusIcon(status)} size={16} color={statusColor(status)} />
           <Text style={[styles.statusText, { color: statusColor(status) }]}>{statusLabel(status)}</Text>
         </View>
 
         {/* Livreur */}
         {status === 'pending' ? (
-          <View style={styles.searchingBox}>
-            <ActivityIndicator color="#fbbf24" />
-            <Text style={styles.searchingText}>
-              Recherche d'un livreur ({vehicleLabel(delivery.vehicle_type)}) près du point de départ…
-            </Text>
+          <View style={styles.card}>
+            <View style={styles.searchRow}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.searchText}>
+                Recherche d'un livreur ({vehicleLabel(delivery.vehicle_type)}) près du point de départ…
+              </Text>
+            </View>
             <TouchableOpacity style={styles.cancelBtn} onPress={cancelDelivery} disabled={cancelling}>
-              {cancelling ? <ActivityIndicator color="#f43f5e" /> : <Text style={styles.cancelText}>Annuler la course</Text>}
+              {cancelling ? (
+                <ActivityIndicator color={colors.danger} />
+              ) : (
+                <>
+                  <Icon name="times" size={13} color={colors.danger} />
+                  <Text style={styles.cancelText}>Annuler la course</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         ) : courier ? (
-          <View style={styles.courierBox}>
+          <View style={[styles.card, styles.courierRow]}>
+            <View style={styles.courierAvatar}>
+              <Icon name={vehicleIcon(courierProfile?.vehicle_type)} size={16} color={colors.primary} />
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.courierName}>🛵 {courier.name}</Text>
-              <Text style={styles.courierVehicle}>
+              <Text style={styles.courierName}>{courier.name}</Text>
+              <Text style={styles.mutedText}>
                 {vehicleLabel(courierProfile?.vehicle_type)}
                 {courierProfile?.vehicle_plate ? ` · ${courierProfile.vehicle_plate}` : ''}
               </Text>
             </View>
             {!isClosed && (
-              <TouchableOpacity style={styles.callBtn} onPress={() => handleCall(courier.phone)}>
-                <Text style={styles.callBtnText}>📞 Appeler</Text>
+              <TouchableOpacity style={styles.callBtn} onPress={() => handleCall(courier.phone)} accessibilityLabel="Appeler le livreur">
+                <Icon name="phone" size={14} color={colors.white} />
               </TouchableOpacity>
             )}
           </View>
@@ -165,54 +197,56 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
 
         {/* Code de remise */}
         {!!delivery.otp_code && !isClosed && (
-          <View style={styles.otpBox}>
-            <Text style={styles.otpTitle}>CODE DE REMISE</Text>
+          <View style={[styles.card, styles.otpCard]}>
+            <Text style={styles.otpTitle}>Code de remise</Text>
             <Text style={styles.otpCode}>{delivery.otp_code}</Text>
             <Text style={styles.otpNotice}>
               Transmettez ce code à {delivery.recipient_name} : le livreur le lui demandera avant de remettre le colis.
             </Text>
             <TouchableOpacity style={styles.shareBtn} onPress={shareCode}>
-              <Text style={styles.shareText}>📤 Envoyer le code au destinataire</Text>
+              <Icon name="share-alt" size={13} color={colors.primary} />
+              <Text style={styles.shareText}>Envoyer le code au destinataire</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* Paiement */}
-        <View style={styles.infoBox}>
-          <Text style={styles.infoLabel}>Frais de livraison</Text>
-          <Text style={styles.feeText}>{formatFcfa(delivery.delivery_fee)}</Text>
-          {delivery.payment_method ? (
-            <Text style={styles.infoSub}>
-              {PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method} ·{' '}
-              {PAYMENT_STATUS[delivery.payment_status] || delivery.payment_status}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardLabel}>Frais de livraison</Text>
+            <Text style={styles.feeText}>{formatFcfa(delivery.delivery_fee)}</Text>
+          </View>
+          <View style={styles.payRow}>
+            <Icon name={PAYMENT_ICONS[delivery.payment_method] || 'file-invoice'} size={12} color={colors.textMuted} />
+            <Text style={styles.mutedText}>
+              {delivery.payment_method
+                ? `${PAYMENT_METHODS[delivery.payment_method] || delivery.payment_method} · ${PAYMENT_STATUS[delivery.payment_status] || delivery.payment_status}`
+                : 'Facturé au marchand'}
             </Text>
-          ) : (
-            <Text style={styles.infoSub}>Facturé au marchand</Text>
-          )}
+          </View>
         </View>
 
         {/* Destinataire et trajet */}
-        <View style={styles.infoBox}>
-          <Text style={styles.infoLabel}>Destinataire</Text>
-          <Text style={styles.infoMain}>{delivery.recipient_name} · {delivery.recipient_phone}</Text>
-          <Text style={[styles.infoLabel, { marginTop: 10 }]}>Trajet</Text>
-          <Text style={styles.routeText}>🟢 {delivery.pickup_address}</Text>
-          <Text style={styles.routeText}>🔴 {delivery.dropoff_address}</Text>
+        <View style={styles.card}>
+          <InfoLine icon="user" color={colors.primary} label="Destinataire" value={`${delivery.recipient_name} · ${delivery.recipient_phone}`} />
+          <InfoLine icon="circle" color={colors.pickup} label="Départ" value={delivery.pickup_address} />
+          <InfoLine icon="map-marker-alt" color={colors.dropoff} label="Arrivée" value={delivery.dropoff_address} last />
         </View>
 
         {/* Preuve de livraison et évaluation */}
         {status === 'delivered' && (
-          <View style={styles.podBox}>
-            <Text style={styles.podTitle}>✓ Colis remis</Text>
-
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Colis remis</Text>
             {!!delivery.pod_photo_path && (
-              <TouchableOpacity onPress={() => Linking.openURL(storageUrl(delivery.pod_photo_path))}>
-                <Text style={styles.podLinkText}>📷 Voir la photo de remise ↗</Text>
+              <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(storageUrl(delivery.pod_photo_path))}>
+                <Icon name="camera" size={13} color={colors.primary} />
+                <Text style={styles.linkText}>Voir la photo de remise</Text>
               </TouchableOpacity>
             )}
             {!!delivery.recipient_signature_path && (
-              <TouchableOpacity onPress={() => Linking.openURL(storageUrl(delivery.recipient_signature_path))}>
-                <Text style={styles.podLinkText}>✍️ Voir la signature ↗</Text>
+              <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(storageUrl(delivery.recipient_signature_path))}>
+                <Icon name="signature" size={13} color={colors.primary} />
+                <Text style={styles.linkText}>Voir la signature</Text>
               </TouchableOpacity>
             )}
 
@@ -220,12 +254,12 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
               <Text style={styles.ratingTitle}>Notez votre livreur</Text>
               <View style={styles.starsRow}>
                 {[1, 2, 3, 4, 5].map((star) => (
-                  <TouchableOpacity key={star} onPress={() => rate(star)}>
-                    <Text style={styles.starIcon}>{delivery.rating >= star ? '⭐' : '☆'}</Text>
+                  <TouchableOpacity key={star} onPress={() => rate(star)} accessibilityLabel={`${star} étoile(s)`}>
+                    <Icon name="star" size={28} regular={!(delivery.rating >= star)} color={delivery.rating >= star ? '#f59e0b' : colors.textSoft} />
                   </TouchableOpacity>
                 ))}
               </View>
-              {!!delivery.rating && <Text style={styles.ratingStatusText}>Note enregistrée : {delivery.rating} / 5</Text>}
+              {!!delivery.rating && <Text style={styles.mutedText}>Note enregistrée : {delivery.rating} / 5</Text>}
             </View>
           </View>
         )}
@@ -234,307 +268,250 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   );
 }
 
-// Texte sûr dans la page de la carte (les adresses sont saisies par les utilisateurs)
-const escapeHtml = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const jsString = (value) => JSON.stringify(escapeHtml(value)).replace(/</g, '\\u003c');
-
-function buildTrackingMap(delivery) {
-  const pickup = [Number(delivery.pickup_latitude), Number(delivery.pickup_longitude)];
-  const dropoff = [Number(delivery.dropoff_latitude), Number(delivery.dropoff_longitude)];
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <style>html, body, #map { height: 100%; margin: 0; padding: 0; }</style>
-</head>
-<body>
-  <div id="map"></div>
-  <script>
-    var map = L.map('map', { zoomControl: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-    var pickup = ${JSON.stringify(pickup)};
-    var dropoff = ${JSON.stringify(dropoff)};
-    L.circleMarker(pickup, { radius: 10, color: '#fff', weight: 3, fillColor: '#10b981', fillOpacity: 1 })
-      .addTo(map).bindPopup('<b>Départ</b><br>' + ${jsString(delivery.pickup_address)});
-    L.circleMarker(dropoff, { radius: 10, color: '#fff', weight: 3, fillColor: '#f43f5e', fillOpacity: 1 })
-      .addTo(map).bindPopup('<b>Arrivée</b><br>' + ${jsString(delivery.dropoff_address)});
-    var line = L.polyline([pickup, dropoff], { color: '#0052cc', weight: 3, dashArray: '6 8' }).addTo(map);
-    map.fitBounds(line.getBounds(), { padding: [30, 30], maxZoom: 16 });
-
-    var courier = null;
-    var courierIcon = L.divIcon({ html: '<div style="font-size:26px;line-height:26px">🛵</div>', className: '', iconSize: [26, 26], iconAnchor: [13, 13] });
-    var followed = false;
-    window.setCourier = function (point) {
-      if (!point) {
-        if (courier) { map.removeLayer(courier); courier = null; }
-        return;
-      }
-      if (!courier) {
-        courier = L.marker(point, { icon: courierIcon }).addTo(map);
-      } else {
-        courier.setLatLng(point);
-      }
-      if (!followed) {
-        map.fitBounds(L.latLngBounds([pickup, dropoff, point]), { padding: [30, 30], maxZoom: 16 });
-        followed = true;
-      }
-    };
-    window.ReactNativeWebView.postMessage('ready');
-  </script>
-</body>
-</html>`;
+function InfoLine({ icon, color, label, value, last = false }) {
+  return (
+    <View style={[styles.infoLine, last && { marginBottom: 0 }]}>
+      <Icon name={icon} size={12} color={color} style={styles.infoIcon} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.infoLabel}>{label}</Text>
+        <Text style={styles.infoValue}>{value}</Text>
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    paddingTop: 40,
-  },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    color: '#10b981',
-    marginTop: 12,
-    fontSize: 14,
-  },
   header: {
+    ...common.header,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    gap: 12,
   },
-  backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    backgroundColor: '#1e293b',
-    borderRadius: 8,
+  headerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  backText: {
-    color: '#ffffff',
+  headerTitle: {
+    color: colors.white,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  headerSub: {
+    color: 'rgba(255,255,255,0.85)',
     fontSize: 12,
-    fontWeight: 'bold',
+    marginTop: 2,
   },
-  headerCode: {
-    color: '#10b981',
-    fontWeight: 'bold',
-    fontSize: 16,
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
   },
   mapContainer: {
-    height: 250,
-    marginHorizontal: 20,
+    height: 230,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
+    marginBottom: 12,
   },
-  webview: {
-    flex: 1,
-  },
-  detailCard: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  statusRow: {
+  statusCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 14,
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    gap: 10,
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 12,
   },
   statusText: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '800',
   },
-  searchingBox: {
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    alignItems: 'center',
-    gap: 10,
+  card: {
+    ...common.card,
+    marginBottom: 12,
   },
-  searchingText: {
-    color: '#fbbf24',
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  cancelBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#f43f5e',
-  },
-  cancelText: {
-    color: '#f43f5e',
-    fontWeight: 'bold',
-    fontSize: 12,
-  },
-  courierBox: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
+    gap: 12,
+  },
+  searchText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  cancelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.danger,
+  },
+  cancelText: {
+    color: colors.danger,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  courierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  courierAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   courierName: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: colors.text,
+    fontWeight: '700',
     fontSize: 15,
-  },
-  courierVehicle: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginTop: 2,
   },
   callBtn: {
-    backgroundColor: '#10b981',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  callBtnText: {
-    color: '#0f172a',
-    fontWeight: 'bold',
-    fontSize: 12,
-  },
-  otpBox: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 2,
-    borderColor: '#10b981',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.success,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpCard: {
+    alignItems: 'center',
+    borderColor: colors.primary,
+    borderWidth: 1.5,
   },
   otpTitle: {
-    color: '#10b981',
-    fontSize: 11,
-    fontWeight: 'bold',
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '800',
     letterSpacing: 1,
+    textTransform: 'uppercase',
   },
   otpCode: {
-    color: '#ffffff',
-    fontSize: 32,
+    color: colors.text,
+    fontSize: 34,
     fontWeight: '900',
-    letterSpacing: 8,
-    marginVertical: 4,
+    letterSpacing: 10,
+    marginVertical: 6,
   },
   otpNotice: {
-    color: '#94a3b8',
-    fontSize: 11,
+    color: colors.textMuted,
+    fontSize: 12,
     textAlign: 'center',
-    marginTop: 2,
+    lineHeight: 17,
   },
   shareBtn: {
-    marginTop: 10,
-    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 10,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.primarySoft,
   },
   shareText: {
-    color: '#10b981',
-    fontWeight: 'bold',
-    fontSize: 12,
-  },
-  infoBox: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  infoLabel: {
-    color: '#94a3b8',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  infoMain: {
-    color: '#ffffff',
+    color: colors.primary,
+    fontWeight: '700',
     fontSize: 13,
-    marginTop: 2,
   },
-  infoSub: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    marginTop: 2,
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  feeText: {
-    color: '#10b981',
-    fontWeight: 'bold',
-    fontSize: 18,
-    marginTop: 2,
-  },
-  routeText: {
-    color: '#cbd5e1',
-    fontSize: 13,
-    marginTop: 4,
-  },
-  podBox: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  podTitle: {
-    color: '#10b981',
-    fontSize: 15,
-    fontWeight: 'bold',
-    marginBottom: 10,
-  },
-  podLinkText: {
-    color: '#38bdf8',
+  cardLabel: {
+    color: colors.textMuted,
     fontSize: 13,
     fontWeight: '600',
-    marginBottom: 8,
+  },
+  feeText: {
+    color: colors.text,
+    fontWeight: '800',
+    fontSize: 18,
+  },
+  payRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  mutedText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  infoLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 12,
+  },
+  infoIcon: {
+    width: 14,
+    textAlign: 'center',
+    marginTop: 3,
+  },
+  infoLabel: {
+    color: colors.textSoft,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  infoValue: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  sectionTitle: {
+    color: colors.success,
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 10,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  linkText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   ratingSection: {
-    marginTop: 8,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: '#334155',
+    borderTopColor: colors.border,
     alignItems: 'center',
   },
   ratingTitle: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 10,
   },
   starsRow: {
     flexDirection: 'row',
-    gap: 12,
-    marginBottom: 6,
-  },
-  starIcon: {
-    fontSize: 28,
-  },
-  ratingStatusText: {
-    color: '#fbbf24',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
+    gap: 14,
+    marginBottom: 8,
   },
 });

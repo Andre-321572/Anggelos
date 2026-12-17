@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
+import Icon from '../components/Icon';
 
 export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated }) {
   // Profile Information
@@ -61,7 +62,7 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
       'Choisissez la source de l\'image :',
       [
         {
-          text: '📷 Appareil photo',
+          text: 'Appareil photo',
           onPress: async () => {
             const ok = await requestPermissions('camera');
             if (!ok) return;
@@ -77,7 +78,7 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
           },
         },
         {
-          text: '🖼️ Choisir depuis la Galerie',
+          text: 'Choisir depuis la galerie',
           onPress: async () => {
             const ok = await requestPermissions('gallery');
             if (!ok) return;
@@ -183,7 +184,8 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
       {/* Header Bar */}
       <View style={styles.headerBar}>
         <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-          <Text style={styles.backBtnText}>‹ Retour</Text>
+          <Icon name="chevron-left" size={14} color="#0052cc" />
+          <Text style={styles.backBtnText}>Retour</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Mon Profil</Text>
         <TouchableOpacity style={styles.logoutHeaderBtn} onPress={onLogout}>
@@ -205,7 +207,7 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
               </View>
             )}
             <View style={styles.avatarBadge}>
-              <Text style={styles.avatarBadgeIcon}>📷</Text>
+              <Icon name="camera" size={12} color="#ffffff" />
             </View>
           </TouchableOpacity>
 
@@ -214,8 +216,9 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
 
           <View style={styles.badgeRow}>
             <View style={styles.roleBadge}>
+              <Icon name={user?.role === 'courier' ? 'motorcycle' : 'user'} size={11} color="#0052cc" />
               <Text style={styles.roleBadgeText}>
-                {user?.role === 'courier' ? '🏍️ Livreur Partenaire' : '👤 Client Particulier'}
+                {user?.role === 'courier' ? 'Livreur partenaire' : 'Client particulier'}
               </Text>
             </View>
             {user?.role === 'courier' && (
@@ -227,8 +230,13 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
                     : styles.statusPending,
                 ]}
               >
-                <Text style={styles.statusBadgeText}>
-                  {courierProfile.status === 'approved' ? '✓ KYC Validé' : '⏳ En attente KYC'}
+                <Icon
+                  name={courierProfile.status === 'approved' ? 'check-circle' : 'hourglass-half'}
+                  size={11}
+                  color={courierProfile.status === 'approved' ? '#15803d' : '#b45309'}
+                />
+                <Text style={[styles.statusBadgeText, courierProfile.status !== 'approved' && { color: '#b45309' }]}>
+                  {courierProfile.status === 'approved' ? 'KYC validé' : 'En attente KYC'}
                 </Text>
               </View>
             )}
@@ -241,16 +249,18 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
             style={[styles.tabButton, activeTab === 'profile' && styles.tabButtonActive]}
             onPress={() => setActiveTab('profile')}
           >
+            <Icon name="user-edit" size={13} color={activeTab === 'profile' ? '#0052cc' : '#64748b'} />
             <Text style={[styles.tabText, activeTab === 'profile' && styles.tabTextActive]}>
-              📝 Informations
+              Informations
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tabButton, activeTab === 'password' && styles.tabButtonActive]}
             onPress={() => setActiveTab('password')}
           >
+            <Icon name="lock" size={13} color={activeTab === 'password' ? '#0052cc' : '#64748b'} />
             <Text style={[styles.tabText, activeTab === 'password' && styles.tabTextActive]}>
-              🔒 Sécurité & Pass
+              Mot de passe
             </Text>
           </TouchableOpacity>
         </View>
@@ -390,11 +400,14 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e2e8f0',
   },
   backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 6,
     paddingRight: 12,
   },
   backBtnText: {
-    color: '#0284c7',
+    color: '#0052cc',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -459,7 +472,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0052cc',
     borderRadius: 14,
     width: 28,
     height: 28,
@@ -489,17 +502,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   roleBadge: {
-    backgroundColor: '#e0f2fe',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#e8f0fe',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
   },
   roleBadgeText: {
-    color: '#0369a1',
+    color: '#0052cc',
     fontWeight: '600',
     fontSize: 12,
   },
   statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -524,6 +543,9 @@ const styles = StyleSheet.create({
   },
   tabButton: {
     flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
     paddingVertical: 10,
     alignItems: 'center',
     borderRadius: 8,
@@ -542,7 +564,7 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   tabTextActive: {
-    color: '#0284c7',
+    color: '#0052cc',
   },
   sectionCard: {
     backgroundColor: '#ffffff',
@@ -623,7 +645,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   accentBtn: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0052cc',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',

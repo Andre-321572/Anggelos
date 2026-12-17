@@ -12,12 +12,13 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
+import Icon from '../components/Icon';
 
 // Moyens de déplacement proposés aux livreurs (valeur envoyée à l'API → libellé affiché)
 const VEHICLES = [
-  { value: 'Motorcycle', label: 'Moto', emoji: '🏍️', noun: 'votre moto' },
-  { value: 'Car', label: 'Voiture', emoji: '🚗', noun: 'votre voiture' },
-  { value: 'Van', label: 'Van', emoji: '🚐', noun: 'votre van' },
+  { value: 'Motorcycle', label: 'Moto', icon: 'motorcycle', noun: 'votre moto' },
+  { value: 'Car', label: 'Voiture', icon: 'car', noun: 'votre voiture' },
+  { value: 'Van', label: 'Van', icon: 'shuttle-van', noun: 'votre van' },
 ];
 
 export default function AuthScreen({ onLoginSuccess }) {
@@ -77,11 +78,11 @@ export default function AuthScreen({ onLoginSuccess }) {
       'Choisissez la source de l\'image :',
       [
         {
-          text: '📷 Ouvrir l\'Appareil Photo',
+          text: 'Ouvrir l\'appareil photo',
           onPress: () => captureFromCamera(fieldKey),
         },
         {
-          text: '🖼️ Choisir depuis la Galerie',
+          text: 'Choisir depuis la galerie',
           onPress: () => selectFromGallery(fieldKey),
         },
         { text: 'Annuler', style: 'cancel' },
@@ -209,7 +210,7 @@ export default function AuthScreen({ onLoginSuccess }) {
 
         const res = await authService.registerCourier(formData);
         Alert.alert(
-          'Dossier KYC Transmis 🚀',
+          'Dossier KYC transmis',
           'Votre inscription livreur avec pièces recto/verso et véhicule a bien été soumise. L\'administration vérifie vos documents avant d\'activer votre compte.'
         );
         onLoginSuccess(res.user);
@@ -235,8 +236,9 @@ export default function AuthScreen({ onLoginSuccess }) {
           </Text>
           {isMandatory && (
             <View style={[styles.badge, photo ? styles.badgeSuccess : styles.badgeWarning]}>
+              {photo && <Icon name="check" size={9} color="#047857" />}
               <Text style={[styles.badgeText, photo ? styles.badgeTextSuccess : styles.badgeTextWarning]}>
-                {photo ? '✓ Reçu' : 'Obligatoire'}
+                {photo ? 'Reçu' : 'Obligatoire'}
               </Text>
             </View>
           )}
@@ -247,11 +249,15 @@ export default function AuthScreen({ onLoginSuccess }) {
           <View style={styles.previewContainer}>
             <Image source={{ uri: photo.uri }} style={styles.previewImage} resizeMode="cover" />
             <View style={styles.previewOverlay}>
-              <Text style={styles.previewSuccessText}>✓ Image capturée & compressée</Text>
+              <View style={styles.previewSuccessRow}>
+                <Icon name="check-circle" size={12} color="#059669" />
+                <Text style={styles.previewSuccessText}>Image capturée et compressée</Text>
+              </View>
               <TouchableOpacity
                 style={styles.retakeBtn}
                 onPress={() => openPhotoSourcePicker(fieldKey, `Reprendre : ${title}`)}>
-                <Text style={styles.retakeBtnText}>🔄 Reprendre la photo</Text>
+                <Icon name="redo-alt" size={10} color="#ffffff" />
+                <Text style={styles.retakeBtnText}>Reprendre</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -259,7 +265,7 @@ export default function AuthScreen({ onLoginSuccess }) {
           <TouchableOpacity
             style={styles.emptyPhotoBox}
             onPress={() => openPhotoSourcePicker(fieldKey, `Capturer : ${title}`)}>
-            <Text style={styles.emptyPhotoIcon}>📷</Text>
+            <Icon name="camera" size={22} color="#0052cc" style={styles.emptyPhotoIcon} />
             <Text style={styles.emptyPhotoText}>Prendre / Choisir la photo</Text>
           </TouchableOpacity>
         )}
@@ -346,7 +352,10 @@ export default function AuthScreen({ onLoginSuccess }) {
         {/* Courier KYC Section */}
         {mode === 'register_courier' && (
           <View style={styles.kycSection}>
-            <Text style={styles.kycHeader}>📋 Pièce d'Identité & Engin (KYC)</Text>
+            <View style={styles.titleRow}>
+              <Icon name="id-card" size={15} color="#0052cc" />
+              <Text style={styles.kycHeader}>Pièce d'identité et véhicule (KYC)</Text>
+            </View>
             <Text style={styles.kycNotice}>
               Veuillez fournir des photos claires et lisibles. Vos photos sont compressées pour économiser vos données mobiles.
             </Text>
@@ -389,7 +398,10 @@ export default function AuthScreen({ onLoginSuccess }) {
               isMandatory: true,
             })}
 
-            <Text style={styles.sectionDivider}>🛵 Moyen de Déplacement & Immatriculation</Text>
+            <View style={[styles.titleRow, styles.sectionDividerRow]}>
+              <Icon name={selectedVehicle.icon} size={14} color="#0052cc" />
+              <Text style={styles.sectionDivider}>Moyen de déplacement et immatriculation</Text>
+            </View>
 
             {/* Type de véhicule : Moto, Voiture ou Van */}
             <Text style={styles.label}>Moyen de Déplacement *</Text>
@@ -399,9 +411,8 @@ export default function AuthScreen({ onLoginSuccess }) {
                   key={v.value}
                   style={[styles.optionChip, vehicleType === v.value && styles.activeOptionChip]}
                   onPress={() => setVehicleType(v.value)}>
-                  <Text style={[styles.optionText, vehicleType === v.value && styles.activeOptionText]}>
-                    {v.emoji} {v.label}
-                  </Text>
+                  <Icon name={v.icon} size={12} color={vehicleType === v.value ? '#ffffff' : '#64748b'} />
+                  <Text style={[styles.optionText, vehicleType === v.value && styles.activeOptionText]}>{v.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -438,9 +449,13 @@ export default function AuthScreen({ onLoginSuccess }) {
         {/* Error retry notification */}
         {uploadError && (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>❌ {uploadError}</Text>
+            <View style={styles.titleRow}>
+              <Icon name="exclamation-circle" size={13} color="#991b1b" />
+              <Text style={styles.errorText}>{uploadError}</Text>
+            </View>
             <TouchableOpacity style={styles.retryBtn} onPress={handleSubmit}>
-              <Text style={styles.retryBtnText}>🔄 Réessayer l'envoi</Text>
+              <Icon name="redo-alt" size={11} color="#ffffff" />
+              <Text style={styles.retryBtnText}>Réessayer l'envoi</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -459,7 +474,7 @@ export default function AuthScreen({ onLoginSuccess }) {
                 : mode === 'register_client'
                 ? 'Créer Compte Client'
                 : isFormValid()
-                ? 'Soumettre mon Dossier 🚀'
+                ? 'Soumettre mon dossier'
                 : 'Complétez les champs et photos obligatoires'}
             </Text>
           )}
@@ -567,23 +582,30 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
   kycHeader: {
     color: '#0052cc',
     fontSize: 15,
     fontWeight: 'bold',
-    marginBottom: 4,
   },
   kycNotice: {
     color: '#64748b',
     fontSize: 11,
     marginBottom: 12,
   },
-  sectionDivider: {
-    color: '#d97706',
-    fontSize: 14,
-    fontWeight: 'bold',
+  sectionDividerRow: {
     marginTop: 20,
     marginBottom: 8,
+  },
+  sectionDivider: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
   optionsRow: {
     flexDirection: 'row',
@@ -592,6 +614,9 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   optionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: '#f1f5f9',
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -600,8 +625,8 @@ const styles = StyleSheet.create({
     borderColor: '#cbd5e1',
   },
   activeOptionChip: {
-    backgroundColor: '#10b981',
-    borderColor: '#10b981',
+    backgroundColor: '#0052cc',
+    borderColor: '#0052cc',
   },
   optionText: {
     color: '#64748b',
@@ -622,7 +647,7 @@ const styles = StyleSheet.create({
   photoCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'between',
+    justifyContent: 'space-between',
     marginBottom: 4,
   },
   photoCardTitle: {
@@ -640,6 +665,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -671,8 +699,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   emptyPhotoIcon: {
-    fontSize: 24,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   emptyPhotoText: {
     color: '#0052cc',
@@ -694,16 +721,24 @@ const styles = StyleSheet.create({
     padding: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'between',
+    justifyContent: 'space-between',
+  },
+  previewSuccessRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   previewSuccessText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 11,
     fontWeight: 'bold',
-    flex: 1,
   },
   retakeBtn: {
-    backgroundColor: '#3b82f6',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0052cc',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
@@ -723,14 +758,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   errorText: {
+    flexShrink: 1,
     color: '#991b1b',
     fontSize: 12,
     fontWeight: '600',
-    marginBottom: 8,
-    textAlign: 'center',
   },
   retryBtn: {
-    backgroundColor: '#ef4444',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    backgroundColor: '#dc2626',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,

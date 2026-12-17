@@ -13,12 +13,31 @@ import {
 } from 'react-native';
 import { clientService, paymentService } from '../services/api';
 import LocationPicker from '../components/LocationPicker';
-import { VEHICLES, PAYMENT_METHODS, formatFcfa, statusLabel, statusColor, vehicleLabel } from '../utils/labels';
+import Icon from '../components/Icon';
+import StatusBarBlue from '../components/StatusBarBlue';
+import { colors, common, shadow } from '../theme';
+import {
+  VEHICLES,
+  PAYMENT_METHODS,
+  PAYMENT_ICONS,
+  formatFcfa,
+  statusColor,
+  statusIcon,
+  statusLabel,
+  statusSoft,
+  vehicleIcon,
+  vehicleLabel,
+} from '../utils/labels';
 
 const DEFAULT_PAYMENT_METHODS = [
   { code: 'cash', label: PAYMENT_METHODS.cash, available: true },
   { code: 'mixx', label: PAYMENT_METHODS.mixx, available: false },
   { code: 'moov', label: PAYMENT_METHODS.moov, available: false },
+];
+
+const TABS = [
+  { key: 'create', label: 'Nouvelle course', icon: 'plus' },
+  { key: 'history', label: 'Mes livraisons', icon: 'box' },
 ];
 
 export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onOpenProfile }) {
@@ -48,7 +67,7 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   useEffect(() => {
     if (!pickup || !dropoff) {
       setPricingEstimate(null);
-      return;
+      return undefined;
     }
 
     let cancelled = false;
@@ -140,47 +159,50 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   };
 
   const selectedVehicle = VEHICLES.find((v) => v.value === vehicleType);
+  const firstName = (user?.name || '').split(' ')[0];
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
+    <View style={common.screen}>
+      <StatusBarBlue />
+
+      {/* En-tête */}
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Bonjour, {user.name}</Text>
-          <Text style={styles.headerSubtitle}>Que livrons-nous aujourd'hui ?</Text>
+          <Text style={styles.headerTitle}>Bonjour {firstName}</Text>
+          <Text style={styles.headerSub}>Que livrons-nous aujourd'hui ?</Text>
         </View>
-        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-          <TouchableOpacity style={styles.profileBtn} onPress={onOpenProfile}>
-            <Text style={styles.profileText}>👤 Profil</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-            <Text style={styles.logoutText}>Déconnexion</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity style={styles.headerBtn} onPress={onOpenProfile} accessibilityLabel="Profil">
+          <Icon name="user" size={15} color={colors.white} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.headerBtn} onPress={onLogout} accessibilityLabel="Déconnexion">
+          <Icon name="sign-out-alt" size={15} color={colors.white} />
+        </TouchableOpacity>
       </View>
 
-      {/* Tabs */}
-      <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'create' && styles.activeTab]}
-          onPress={() => setActiveTab('create')}>
-          <Text style={[styles.tabText, activeTab === 'create' && styles.activeTabText]}>➕ Nouvelle course</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'history' && styles.activeTab]}
-          onPress={() => {
-            setActiveTab('history');
-            loadHistory();
-          }}>
-          <Text style={[styles.tabText, activeTab === 'history' && styles.activeTabText]}>📦 Mes livraisons</Text>
-        </TouchableOpacity>
+      {/* Onglets */}
+      <View style={styles.tabs}>
+        {TABS.map((t) => {
+          const active = activeTab === t.key;
+          return (
+            <TouchableOpacity
+              key={t.key}
+              style={[styles.tab, active && styles.tabActive]}
+              onPress={() => {
+                setActiveTab(t.key);
+                if (t.key === 'history') loadHistory();
+              }}>
+              <Icon name={t.icon} size={13} color={active ? colors.white : colors.textMuted} />
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {activeTab === 'create' ? (
-        <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           {/* 1. Véhicule */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>1. Choisissez le véhicule</Text>
+            <SectionTitle number={1} title="Véhicule" />
             <View style={styles.vehicleRow}>
               {VEHICLES.map((v) => {
                 const selected = vehicleType === v.value;
@@ -189,51 +211,52 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
                     key={v.value}
                     style={[styles.vehicleCard, selected && styles.vehicleCardActive]}
                     onPress={() => setVehicleType(v.value)}>
-                    <Text style={styles.vehicleEmoji}>{v.emoji}</Text>
+                    <Icon name={v.icon} size={22} color={selected ? colors.primary : colors.textSoft} />
                     <Text style={[styles.vehicleLabel, selected && styles.vehicleLabelActive]}>{v.label}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            {selectedVehicle && <Text style={styles.vehicleHint}>{selectedVehicle.hint}</Text>}
+            {selectedVehicle && <Text style={styles.hint}>{selectedVehicle.hint}</Text>}
           </View>
 
           {/* 2. Trajet */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>2. Départ et arrivée</Text>
+            <SectionTitle number={2} title="Départ et arrivée" />
             <LocationPicker pickup={pickup} dropoff={dropoff} onChange={handlePointChange} />
           </View>
 
           {/* 3. Destinataire */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>3. Destinataire</Text>
-            <Text style={styles.label}>Nom du destinataire *</Text>
+            <SectionTitle number={3} title="Destinataire" />
+            <Text style={common.label}>Nom du destinataire *</Text>
             <TextInput
-              style={styles.input}
-              placeholder="ex : Ablavi Johnson"
-              placeholderTextColor="#64748b"
+              style={common.input}
+              placeholder="Ex. Ablavi Johnson"
+              placeholderTextColor={colors.textSoft}
               value={recipientName}
               onChangeText={setRecipientName}
             />
 
-            <Text style={styles.label}>Téléphone du destinataire *</Text>
+            <Text style={common.label}>Téléphone du destinataire *</Text>
             <TextInput
-              style={styles.input}
-              placeholder="ex : 90 12 34 56"
-              placeholderTextColor="#64748b"
+              style={common.input}
+              placeholder="Ex. 90 12 34 56"
+              placeholderTextColor={colors.textSoft}
               keyboardType="phone-pad"
               value={recipientPhone}
               onChangeText={setRecipientPhone}
             />
-            <Text style={styles.privacyNote}>
-              🔒 Le livreur ne voit ce numéro qu'après avoir récupéré le colis.
-            </Text>
+            <View style={styles.noteRow}>
+              <Icon name="lock" size={11} color={colors.textSoft} />
+              <Text style={styles.noteText}>Le livreur ne voit ce numéro qu'après avoir récupéré le colis.</Text>
+            </View>
 
-            <Text style={styles.label}>Description du colis</Text>
+            <Text style={common.label}>Description du colis</Text>
             <TextInput
-              style={styles.input}
-              placeholder="ex : Documents, repas, carton moyen"
-              placeholderTextColor="#64748b"
+              style={common.input}
+              placeholder="Ex. documents, repas, carton moyen"
+              placeholderTextColor={colors.textSoft}
               value={parcelDesc}
               onChangeText={setParcelDesc}
             />
@@ -241,8 +264,10 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
 
           {/* 4. Paiement */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>4. Paiement à l'arrivée</Text>
-            <Text style={styles.paymentIntro}>Les frais sont réglés au livreur à la livraison.</Text>
+            <SectionTitle number={4} title="Paiement à l'arrivée" />
+            <Text style={[styles.hint, { textAlign: 'left', marginTop: 0, marginBottom: 10 }]}>
+              Les frais sont réglés au livreur à la livraison.
+            </Text>
             {paymentMethods.map((m) => {
               const selected = paymentMethod === m.code;
               return (
@@ -251,9 +276,13 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
                   style={[styles.paymentRow, selected && styles.paymentRowActive, !m.available && styles.paymentRowDisabled]}
                   disabled={!m.available}
                   onPress={() => setPaymentMethod(m.code)}>
-                  <View style={[styles.radio, selected && styles.radioActive]} />
-                  <Text style={[styles.paymentLabel, !m.available && styles.paymentLabelDisabled]}>{m.label}</Text>
-                  {!m.available && <Text style={styles.soonTag}>Bientôt</Text>}
+                  <Icon name={PAYMENT_ICONS[m.code] || 'money-bill-wave'} size={15} color={selected ? colors.primary : colors.textMuted} />
+                  <Text style={[styles.paymentLabel, !m.available && { color: colors.textSoft }]}>{m.label}</Text>
+                  {!m.available ? (
+                    <Text style={styles.soonTag}>Bientôt</Text>
+                  ) : (
+                    <Icon name={selected ? 'check-circle' : 'circle'} regular={!selected} size={16} color={selected ? colors.primary : colors.textSoft} />
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -261,17 +290,22 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
 
           {/* Prix + lancement */}
           {estimating ? (
-            <ActivityIndicator color="#10b981" style={{ marginVertical: 12 }} />
+            <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
           ) : pricingEstimate ? (
             <View style={styles.estimateBox}>
-              <Text style={styles.estimateTitle}>Prix de la course</Text>
+              <View>
+                <Text style={styles.estimateLabel}>Prix de la course</Text>
+                <Text style={styles.estimateSub}>
+                  {pricingEstimate.distance_km} km · environ {pricingEstimate.estimated_duration_minutes} min
+                </Text>
+                {pricingEstimate.breakdown?.is_rush_hour && (
+                  <View style={styles.rushRow}>
+                    <Icon name="bolt" size={10} color={colors.warning} />
+                    <Text style={styles.rushText}>Tarif heure de pointe</Text>
+                  </View>
+                )}
+              </View>
               <Text style={styles.estimateFee}>{formatFcfa(pricingEstimate.total_fee)}</Text>
-              <Text style={styles.estimateSub}>
-                {pricingEstimate.distance_km} km · environ {pricingEstimate.estimated_duration_minutes} min
-              </Text>
-              {pricingEstimate.breakdown?.is_rush_hour && (
-                <Text style={styles.rushHourBadge}>⚡ Tarif heure de pointe</Text>
-              )}
             </View>
           ) : null}
 
@@ -280,11 +314,14 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
             onPress={handleCreateDelivery}
             disabled={loading}>
             {loading ? (
-              <ActivityIndicator color="#0f172a" />
+              <ActivityIndicator color={colors.white} />
             ) : (
-              <Text style={styles.submitText}>
-                {pricingEstimate ? `Lancer la course · ${formatFcfa(pricingEstimate.total_fee)}` : 'Lancer la course'}
-              </Text>
+              <>
+                <Icon name="paper-plane" size={15} color={colors.white} />
+                <Text style={styles.submitText}>
+                  {pricingEstimate ? `Lancer la course · ${formatFcfa(pricingEstimate.total_fee)}` : 'Lancer la course'}
+                </Text>
+              </>
             )}
           </TouchableOpacity>
           <Text style={styles.submitHint}>
@@ -295,24 +332,43 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
         <FlatList
           data={deliveries}
           keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.listContainer}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshHistory} tintColor="#10b981" />}
-          ListEmptyComponent={<Text style={styles.emptyText}>Aucune livraison pour le moment.</Text>}
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshHistory} colors={[colors.primary]} />}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <View style={styles.emptyIcon}>
+                <Icon name="box-open" size={26} color={colors.primary} />
+              </View>
+              <Text style={styles.emptyTitle}>Aucune livraison</Text>
+              <Text style={styles.emptyText}>Vos courses apparaîtront ici.</Text>
+            </View>
+          }
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.deliveryCard} onPress={() => onSelectDelivery(item.id)}>
-              <View style={styles.deliveryHeader}>
+              <View style={styles.deliveryTop}>
                 <Text style={styles.trackingCode}>{item.tracking_code}</Text>
-                <View style={[styles.statusBadge, { backgroundColor: `${statusColor(item.status)}33` }]}>
+                <View style={[styles.statusBadge, { backgroundColor: statusSoft(item.status) }]}>
+                  <Icon name={statusIcon(item.status)} size={10} color={statusColor(item.status)} />
                   <Text style={[styles.statusText, { color: statusColor(item.status) }]}>{statusLabel(item.status)}</Text>
                 </View>
               </View>
-              <Text style={styles.routeText} numberOfLines={1}>🟢 {item.pickup_address}</Text>
-              <Text style={styles.routeText} numberOfLines={1}>🔴 {item.dropoff_address}</Text>
+              <View style={styles.routeRow}>
+                <Icon name="circle" size={9} color={colors.pickup} style={styles.routeIcon} />
+                <Text style={styles.routeText} numberOfLines={1}>{item.pickup_address}</Text>
+              </View>
+              <View style={styles.routeRow}>
+                <Icon name="map-marker-alt" size={11} color={colors.dropoff} style={styles.routeIcon} />
+                <Text style={styles.routeText} numberOfLines={1}>{item.dropoff_address}</Text>
+              </View>
               <View style={styles.deliveryFooter}>
-                <Text style={styles.feeText}>
-                  {formatFcfa(item.delivery_fee)} · {vehicleLabel(item.vehicle_type)}
-                </Text>
-                <Text style={styles.detailLink}>Suivre &rarr;</Text>
+                <View style={styles.footerLeft}>
+                  <Icon name={vehicleIcon(item.vehicle_type)} size={12} color={colors.textMuted} />
+                  <Text style={styles.feeText}>{formatFcfa(item.delivery_fee)} · {vehicleLabel(item.vehicle_type)}</Text>
+                </View>
+                <View style={styles.footerLeft}>
+                  <Text style={styles.detailLink}>Suivre</Text>
+                  <Icon name="chevron-right" size={11} color={colors.primary} />
+                </View>
               </View>
             </TouchableOpacity>
           )}
@@ -322,93 +378,105 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   );
 }
 
+function SectionTitle({ number, title }) {
+  return (
+    <View style={styles.sectionTitleRow}>
+      <View style={styles.sectionNumber}>
+        <Text style={styles.sectionNumberText}>{number}</Text>
+      </View>
+      <Text style={styles.sectionTitle}>{title}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    paddingTop: 40,
-  },
   header: {
+    ...common.header,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    gap: 10,
+    paddingBottom: 20,
   },
   headerTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: 'bold',
+    color: colors.white,
+    fontSize: 19,
+    fontWeight: '800',
   },
-  headerSubtitle: {
-    color: '#10b981',
-    fontSize: 12,
+  headerSub: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 13,
+    marginTop: 2,
   },
-  profileBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+  headerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  profileText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  logoutBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: 'rgba(244, 63, 94, 0.1)',
-    borderRadius: 8,
-  },
-  logoutText: {
-    color: '#f43f5e',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  tabContainer: {
+  tabs: {
     flexDirection: 'row',
-    marginHorizontal: 20,
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
+    marginHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 4,
+    backgroundColor: colors.card,
+    borderRadius: 14,
     padding: 4,
-    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 8,
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
-  activeTab: {
-    backgroundColor: '#10b981',
+  tabActive: {
+    backgroundColor: colors.primary,
   },
   tabText: {
-    color: '#94a3b8',
-    fontSize: 12,
+    color: colors.textMuted,
+    fontSize: 13,
     fontWeight: '600',
   },
-  activeTabText: {
-    color: '#0f172a',
-    fontWeight: 'bold',
+  tabTextActive: {
+    color: colors.white,
   },
-  formScroll: {
-    paddingHorizontal: 20,
+  scrollContent: {
+    padding: 16,
     paddingBottom: 40,
   },
   card: {
-    backgroundColor: '#1e293b',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
+    ...common.card,
     marginBottom: 14,
   },
-  cardTitle: {
-    color: '#10b981',
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 10,
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  sectionNumber: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionNumberText: {
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  sectionTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
   },
   vehicleRow: {
     flexDirection: 'row',
@@ -417,196 +485,200 @@ const styles = StyleSheet.create({
   vehicleCard: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 12,
+    gap: 6,
+    paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: '#0f172a',
-    borderWidth: 2,
-    borderColor: '#334155',
+    backgroundColor: colors.input,
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
   vehicleCardActive: {
-    borderColor: '#10b981',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-  },
-  vehicleEmoji: {
-    fontSize: 28,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   vehicleLabel: {
-    color: '#cbd5e1',
+    color: colors.textMuted,
     fontSize: 13,
     fontWeight: '600',
-    marginTop: 4,
   },
   vehicleLabelActive: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: colors.primary,
+    fontWeight: '800',
   },
-  vehicleHint: {
-    color: '#94a3b8',
+  hint: {
+    color: colors.textMuted,
     fontSize: 12,
     marginTop: 10,
     textAlign: 'center',
   },
-  label: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    marginBottom: 4,
-    marginTop: 8,
-  },
-  input: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: '#ffffff',
-    fontSize: 13,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  privacyNote: {
-    color: '#64748b',
-    fontSize: 11,
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginTop: 6,
   },
-  paymentIntro: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginBottom: 8,
+  noteText: {
+    flex: 1,
+    color: colors.textSoft,
+    fontSize: 11,
   },
   paymentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 12,
+    gap: 12,
+    padding: 13,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
-    backgroundColor: '#0f172a',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
     marginBottom: 8,
   },
   paymentRowActive: {
-    borderColor: '#10b981',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   paymentRowDisabled: {
-    opacity: 0.5,
-  },
-  radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#64748b',
-  },
-  radioActive: {
-    borderColor: '#10b981',
-    backgroundColor: '#10b981',
+    backgroundColor: colors.input,
   },
   paymentLabel: {
     flex: 1,
-    color: '#ffffff',
-    fontSize: 13,
+    color: colors.text,
+    fontSize: 14,
     fontWeight: '600',
   },
-  paymentLabelDisabled: {
-    color: '#94a3b8',
-  },
   soonTag: {
-    color: '#f59e0b',
+    color: colors.warning,
+    backgroundColor: colors.warningSoft,
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
   estimateBox: {
-    backgroundColor: '#1e293b',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 4,
-    borderWidth: 1,
-    borderColor: '#10b981',
+    ...common.card,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    borderColor: colors.primary,
+    borderWidth: 1.5,
   },
-  estimateTitle: {
-    color: '#10b981',
+  estimateLabel: {
+    color: colors.textMuted,
     fontSize: 12,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  estimateFee: {
-    color: '#ffffff',
-    fontSize: 26,
-    fontWeight: '900',
+    fontWeight: '600',
   },
   estimateSub: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
+    marginTop: 3,
+  },
+  estimateFee: {
+    color: colors.primary,
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  rushRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: 4,
   },
-  rushHourBadge: {
-    color: '#f59e0b',
+  rushText: {
+    color: colors.warning,
     fontSize: 11,
-    fontWeight: 'bold',
-    marginTop: 4,
+    fontWeight: '700',
   },
   submitBtn: {
-    backgroundColor: '#10b981',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 12,
+    marginTop: 14,
+    ...shadow,
   },
   submitBtnDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
   },
   submitText: {
-    color: '#0f172a',
-    fontWeight: 'bold',
+    color: colors.white,
+    fontWeight: '800',
     fontSize: 16,
   },
   submitHint: {
-    color: '#64748b',
+    color: colors.textSoft,
     fontSize: 11,
     textAlign: 'center',
     marginTop: 8,
   },
-  listContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
+  emptyBox: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 4,
   },
   emptyText: {
-    color: '#94a3b8',
-    textAlign: 'center',
-    marginTop: 40,
+    color: colors.textMuted,
+    fontSize: 13,
   },
   deliveryCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
+    ...common.card,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
   },
-  deliveryHeader: {
+  deliveryTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   trackingCode: {
-    color: '#10b981',
-    fontWeight: 'bold',
+    color: colors.text,
+    fontWeight: '700',
     fontSize: 14,
   },
   statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
   },
   statusText: {
-    fontSize: 10,
-    fontWeight: 'bold',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  routeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 3,
+  },
+  routeIcon: {
+    width: 14,
+    textAlign: 'center',
   },
   routeText: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    marginVertical: 2,
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
   },
   deliveryFooter: {
     flexDirection: 'row',
@@ -615,16 +687,21 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#334155',
+    borderTopColor: colors.border,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   feeText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: colors.text,
+    fontWeight: '700',
     fontSize: 13,
   },
   detailLink: {
-    color: '#10b981',
-    fontSize: 12,
-    fontWeight: 'bold',
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

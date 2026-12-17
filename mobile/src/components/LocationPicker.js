@@ -11,10 +11,12 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LOME_CENTER, MAP_ORIGIN, getCurrentPosition, reverseGeocode, searchPlaces } from '../services/geo';
+import Icon from './Icon';
+import { colors } from '../theme';
 
 const FIELDS = {
-  pickup: { label: 'Départ', dot: '#10b981', placeholder: 'Où le livreur récupère le colis ?' },
-  dropoff: { label: 'Arrivée', dot: '#f43f5e', placeholder: 'Où livrer le colis ?' },
+  pickup: { label: 'Départ', color: colors.pickup, icon: 'circle', placeholder: 'Où le livreur récupère le colis ?' },
+  dropoff: { label: 'Arrivée', color: colors.dropoff, icon: 'map-marker-alt', placeholder: 'Où livrer le colis ?' },
 };
 
 /**
@@ -131,14 +133,20 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
         key={field}
         style={[styles.fieldRow, isActive && styles.fieldRowActive]}
         onPress={() => setActive(field)}>
-        <View style={[styles.dot, { backgroundColor: meta.dot }]} />
+        <View style={styles.fieldIcon}>
+          <Icon name={meta.icon} size={field === 'pickup' ? 11 : 15} color={meta.color} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.fieldLabel}>{meta.label}</Text>
           <Text style={[styles.fieldValue, !point && styles.fieldPlaceholder]} numberOfLines={2}>
             {point ? point.address : meta.placeholder}
           </Text>
         </View>
-        {isActive && <Text style={styles.editingTag}>Modifier</Text>}
+        {isActive ? (
+          <Text style={styles.editingTag}>Modifier</Text>
+        ) : (
+          <Icon name="pen" size={11} color={colors.textSoft} />
+        )}
       </TouchableOpacity>
     );
   };
@@ -150,17 +158,20 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
 
       {/* Recherche d'un lieu pour le point actif */}
       <View style={styles.searchRow}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder={`Rechercher le lieu d'${FIELDS[active].label.toLowerCase()} (quartier, marché…)`}
-          placeholderTextColor="#64748b"
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={runSearch}
-          returnKeyType="search"
-        />
-        <TouchableOpacity style={styles.searchBtn} onPress={runSearch} disabled={searching}>
-          {searching ? <ActivityIndicator color="#0f172a" size="small" /> : <Text style={styles.searchBtnText}>🔍</Text>}
+        <View style={styles.searchInputWrap}>
+          <Icon name="search" size={13} color={colors.textSoft} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder={`Rechercher le lieu d'${FIELDS[active].label.toLowerCase()} (quartier, marché…)`}
+            placeholderTextColor={colors.textSoft}
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={runSearch}
+            returnKeyType="search"
+          />
+        </View>
+        <TouchableOpacity style={styles.searchBtn} onPress={runSearch} disabled={searching} accessibilityLabel="Rechercher">
+          {searching ? <ActivityIndicator color={colors.white} size="small" /> : <Icon name="arrow-right" size={15} color={colors.white} />}
         </TouchableOpacity>
       </View>
 
@@ -170,9 +181,15 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
             <Text style={styles.noResult}>Aucun lieu trouvé. Touchez la carte pour placer le point.</Text>
           ) : (
             results.map((place, index) => (
-              <TouchableOpacity key={`${place.latitude}-${index}`} style={styles.resultItem} onPress={() => chooseResult(place)}>
-                <Text style={styles.resultTitle}>{place.address}</Text>
-                <Text style={styles.resultDetails} numberOfLines={1}>{place.details}</Text>
+              <TouchableOpacity
+                key={`${place.latitude}-${index}`}
+                style={[styles.resultItem, index === results.length - 1 && { borderBottomWidth: 0 }]}
+                onPress={() => chooseResult(place)}>
+                <Icon name="map-marker-alt" size={13} color={colors.textMuted} style={{ marginTop: 2 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.resultTitle}>{place.address}</Text>
+                  <Text style={styles.resultDetails} numberOfLines={1}>{place.details}</Text>
+                </View>
               </TouchableOpacity>
             ))
           )}
@@ -190,12 +207,22 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
           style={styles.map}
         />
         <TouchableOpacity style={styles.locateBtn} onPress={() => locateMe(active)} disabled={locating}>
-          {locating ? <ActivityIndicator color="#0052cc" size="small" /> : <Text style={styles.locateText}>📍 Ma position</Text>}
+          {locating ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <>
+              <Icon name="crosshairs" size={13} color={colors.primary} />
+              <Text style={styles.locateText}>Ma position</Text>
+            </>
+          )}
         </TouchableOpacity>
       </View>
-      <Text style={styles.mapHint}>
-        Touchez la carte pour placer le point d'{FIELDS[active].label.toLowerCase()}.
-      </Text>
+      <View style={styles.mapHintRow}>
+        <Icon name="hand-pointer" size={11} color={colors.textSoft} />
+        <Text style={styles.mapHint}>
+          Touchez la carte pour placer le point d'{FIELDS[active].label.toLowerCase()}.
+        </Text>
+      </View>
     </View>
   );
 }
@@ -219,11 +246,13 @@ function buildMapHtml(center) {
     }).addTo(map);
 
     var markers = { pickup: null, dropoff: null };
-    var colors = { pickup: '#10b981', dropoff: '#f43f5e' };
+    var colors = { pickup: '${colors.pickup}', dropoff: '${colors.dropoff}' };
     var line = null;
 
     function send(message) {
-      window.ReactNativeWebView.postMessage(JSON.stringify(message));
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify(message));
+      }
     }
 
     map.on('click', function (e) {
@@ -247,7 +276,7 @@ function buildMapHtml(center) {
         line = L.polyline([
           [points.pickup.latitude, points.pickup.longitude],
           [points.dropoff.latitude, points.dropoff.longitude]
-        ], { color: '#0052cc', weight: 3, dashArray: '6 8' }).addTo(map);
+        ], { color: '${colors.primary}', weight: 3, dashArray: '6 8' }).addTo(map);
         map.fitBounds(line.getBounds(), { padding: [40, 40], maxZoom: 16 });
       } else if (points.pickup || points.dropoff) {
         var q = points.pickup || points.dropoff;
@@ -266,94 +295,103 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.input,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
+    borderWidth: 1.5,
+    borderColor: colors.border,
     padding: 12,
     marginBottom: 8,
   },
   fieldRowActive: {
-    borderColor: '#10b981',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: '#ffffff',
+  fieldIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   fieldLabel: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
   fieldValue: {
-    color: '#ffffff',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
     marginTop: 2,
   },
   fieldPlaceholder: {
-    color: '#64748b',
+    color: colors.textSoft,
     fontWeight: '400',
   },
   editingTag: {
-    color: '#10b981',
+    color: colors.primary,
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   searchRow: {
     flexDirection: 'row',
     gap: 8,
     marginTop: 4,
   },
-  searchInput: {
+  searchInputWrap: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.card,
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: '#ffffff',
-    fontSize: 13,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    color: colors.text,
+    fontSize: 13,
   },
   searchBtn: {
     width: 46,
     borderRadius: 10,
-    backgroundColor: '#10b981',
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchBtnText: {
-    fontSize: 18,
-  },
   results: {
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.card,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
     marginTop: 6,
   },
   resultItem: {
+    flexDirection: 'row',
+    gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.border,
   },
   resultTitle: {
-    color: '#ffffff',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
   },
   resultDetails: {
-    color: '#64748b',
+    color: colors.textMuted,
     fontSize: 11,
     marginTop: 2,
   },
   noResult: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     padding: 12,
   },
@@ -363,7 +401,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: 10,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
   },
   map: {
     flex: 1,
@@ -372,21 +410,29 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 10,
     bottom: 10,
-    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.white,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 8,
     elevation: 3,
   },
   locateText: {
-    color: '#0052cc',
+    color: colors.primary,
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: '700',
+  },
+  mapHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 6,
   },
   mapHint: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 11,
-    marginTop: 6,
-    textAlign: 'center',
   },
 });
