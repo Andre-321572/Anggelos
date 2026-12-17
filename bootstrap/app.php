@@ -10,6 +10,13 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Styles, icônes et polices de public/ servis par Laravel si le serveur web ne les
+        // trouve pas (sous-domaine pointant ailleurs que public/). Sans session ni cookie.
+        then: function () {
+            Illuminate\Support\Facades\Route::get('/{asset}', [App\Http\Controllers\PublicAssetController::class, 'show'])
+                ->where('asset', '(css|vendor|fonts)/.+')
+                ->name('public.asset');
+        },
     )
     ->withMiddleware(function (Middleware $middleware) {
         // Applique le limiteur "api" (AppServiceProvider) à toutes les routes /api
