@@ -26,3 +26,10 @@ database/*.sqlite
 mobile/node_modules
 mobile/.expo
 
+
+# APK Android (déposé par FTP sur le serveur, trop lourd pour Git)
+/public/downloads/*.apk
+
+# Journaux de plantage Java (Gradle)
+hs_err_pid*.log
+replay_pid*.log

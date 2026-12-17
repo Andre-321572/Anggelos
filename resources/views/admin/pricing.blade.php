@@ -68,6 +68,20 @@
                 </div>
             </div>
 
+            <!-- Section 4: Attribution des courses -->
+            <div class="space-y-4 pt-4 border-t border-slate-100">
+                <h3 class="text-base font-bold text-slate-900 flex items-center space-x-2 border-b border-slate-100 pb-2">
+                    <i class="fa-solid fa-location-crosshairs text-blue-600"></i>
+                    <span>Attribution des Courses aux Livreurs Proches</span>
+                </h3>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Rayon de recherche (km)</label>
+                    <input type="number" step="0.5" min="1" max="50" name="dispatch_radius_km" value="{{ $settings['dispatch_radius_km'] }}" class="w-full text-sm font-bold border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <p class="text-xs text-slate-500 mt-1">Une course n'est proposée qu'aux livreurs en ligne, ayant le véhicule demandé, situés à moins de cette distance du point de ramassage.</p>
+                </div>
+            </div>
+
             <div class="pt-4">
                 <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-sm transition">
                     Enregistrer la Nouvelle Grille Tarifaire

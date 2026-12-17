@@ -13,6 +13,13 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
 
+// Moyens de déplacement proposés aux livreurs (valeur envoyée à l'API → libellé affiché)
+const VEHICLES = [
+  { value: 'Motorcycle', label: 'Moto', emoji: '🏍️', noun: 'votre moto' },
+  { value: 'Car', label: 'Voiture', emoji: '🚗', noun: 'votre voiture' },
+  { value: 'Van', label: 'Van', emoji: '🚐', noun: 'votre van' },
+];
+
 export default function AuthScreen({ onLoginSuccess }) {
   const [mode, setMode] = useState('login'); // 'login', 'register_client', 'register_courier'
   const [loading, setLoading] = useState(false);
@@ -141,11 +148,14 @@ export default function AuthScreen({ onLoginSuccess }) {
   // Validation Criteria: Submit button is disabled if required photos are missing
   const isCourierFormValid = () => {
     if (!name || !email || !phone || !password) return false;
+    if (!idCardNumber.trim()) return false;
     if (!photos.id_card_recto || !photos.id_card_verso) return false;
-    if (!photos.vehicle_photo) return false;
-    if (vehiclePlate.trim() !== '' && !photos.vehicle_plate_photo) return false;
+    if (!vehiclePlate.trim()) return false;
+    if (!photos.vehicle_photo || !photos.vehicle_plate_photo) return false;
     return true;
   };
+
+  const selectedVehicle = VEHICLES.find((v) => v.value === vehicleType) || VEHICLES[0];
 
   const isFormValid = () => {
     if (mode === 'login') return !!(email && password);
@@ -179,9 +189,9 @@ export default function AuthScreen({ onLoginSuccess }) {
         formData.append('phone', phone);
         formData.append('password', password);
         formData.append('id_card_type', idCardType);
-        formData.append('id_card_number', idCardNumber);
+        formData.append('id_card_number', idCardNumber.trim());
         formData.append('vehicle_type', vehicleType);
-        formData.append('vehicle_plate', vehiclePlate);
+        formData.append('vehicle_plate', vehiclePlate.trim());
 
         // Upload photos mandatory fields
         if (photos.id_card_recto) {
@@ -354,7 +364,7 @@ export default function AuthScreen({ onLoginSuccess }) {
               ))}
             </View>
 
-            <Text style={styles.label}>Numéro de la Pièce (Optionnel)</Text>
+            <Text style={styles.label}>Numéro de la Pièce *</Text>
             <TextInput
               style={styles.input}
               placeholder="ex: CNI-TG-2026-001"
@@ -379,44 +389,47 @@ export default function AuthScreen({ onLoginSuccess }) {
               isMandatory: true,
             })}
 
-            <Text style={styles.sectionDivider}>🛵 Engin & Immatriculation</Text>
+            <Text style={styles.sectionDivider}>🛵 Moyen de Déplacement & Immatriculation</Text>
 
-            {/* Type de véhicule */}
+            {/* Type de véhicule : Moto, Voiture ou Van */}
             <Text style={styles.label}>Moyen de Déplacement *</Text>
             <View style={styles.optionsRow}>
-              {['Motorcycle', 'Bicycle', 'Car', 'Van'].map((v) => (
+              {VEHICLES.map((v) => (
                 <TouchableOpacity
-                  key={v}
-                  style={[styles.optionChip, vehicleType === v && styles.activeOptionChip]}
-                  onPress={() => setVehicleType(v)}>
-                  <Text style={[styles.optionText, vehicleType === v && styles.activeOptionText]}>{v}</Text>
+                  key={v.value}
+                  style={[styles.optionChip, vehicleType === v.value && styles.activeOptionChip]}
+                  onPress={() => setVehicleType(v.value)}>
+                  <Text style={[styles.optionText, vehicleType === v.value && styles.activeOptionText]}>
+                    {v.emoji} {v.label}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             {/* Saisie de la plaque */}
-            <Text style={styles.label}>Plaque d'Immatriculation</Text>
+            <Text style={styles.label}>Plaque d'Immatriculation *</Text>
             <TextInput
               style={styles.input}
-              placeholder="ex: TG-4892-AZ (Obligatoire si engin immatriculé)"
+              placeholder="ex: TG-4892-AZ"
               placeholderTextColor="#64748b"
+              autoCapitalize="characters"
               value={vehiclePlate}
               onChangeText={setVehiclePlate}
             />
 
-            {/* Photo 3: Photo de la Plaque (Obligatoire si plaque saisie) */}
+            {/* Photo 3 : le véhicule vu en entier */}
+            {renderPhotoCard({
+              fieldKey: 'vehicle_photo',
+              title: `Photo de ${selectedVehicle.noun}`,
+              description: `Prenez ${selectedVehicle.noun} en entier, bien visible.`,
+              isMandatory: true,
+            })}
+
+            {/* Photo 4 : la plaque d'immatriculation */}
             {renderPhotoCard({
               fieldKey: 'vehicle_plate_photo',
               title: 'Photo de la Plaque d\'Immatriculation',
               description: 'Le numéro de la plaque doit être parfaitement lisible.',
-              isMandatory: vehiclePlate.trim() !== '',
-            })}
-
-            {/* Photo 4: Photo du Moyen de Déplacement (Vu en entier) */}
-            {renderPhotoCard({
-              fieldKey: 'vehicle_photo',
-              title: 'Photo du Moyen de Déplacement',
-              description: 'Photo d\'ensemble de votre véhicule (moto, vélo, voiture) vu en entier.',
               isMandatory: true,
             })}
           </View>
@@ -446,8 +459,8 @@ export default function AuthScreen({ onLoginSuccess }) {
                 : mode === 'register_client'
                 ? 'Créer Compte Client'
                 : isFormValid()
-                ? 'Soumettre le Dossier KYC 🚀'
-                : 'Ajoutez les photos obligatoires'}
+                ? 'Soumettre mon Dossier 🚀'
+                : 'Complétez les champs et photos obligatoires'}
             </Text>
           )}
         </TouchableOpacity>

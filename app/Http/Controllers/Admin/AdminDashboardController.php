@@ -294,6 +294,7 @@ class AdminDashboardController extends Controller
             'base_fee_car' => \App\Models\SystemSetting::get('base_fee_car', '3000'),
             'per_km_rate_car' => \App\Models\SystemSetting::get('per_km_rate_car', '500'),
             'surge_multiplier' => \App\Models\SystemSetting::get('surge_multiplier', '1.20'),
+            'dispatch_radius_km' => \App\Models\SystemSetting::get('dispatch_radius_km', (string) config('anggelos.dispatch_radius_km')),
         ];
         return view('admin.pricing', compact('settings'));
     }
@@ -306,10 +307,13 @@ class AdminDashboardController extends Controller
             'base_fee_car' => 'required|numeric|min:1000',
             'per_km_rate_car' => 'required|numeric|min:100',
             'surge_multiplier' => 'required|numeric|min:1.0|max:3.0',
+            'dispatch_radius_km' => 'nullable|numeric|min:1|max:50',
         ]);
 
         foreach ($validated as $k => $v) {
-            \App\Models\SystemSetting::set($k, $v);
+            if ($v !== null) {
+                \App\Models\SystemSetting::set($k, $v);
+            }
         }
 
         return redirect()->route('admin.pricing')->with('success', 'Grille tarifaire dynamique mise à jour avec succès !');

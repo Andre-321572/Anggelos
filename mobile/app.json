@@ -29,6 +29,19 @@
     "plugins": [
       "expo-system-ui",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Anggelos utilise votre position pour placer le point de départ de vos colis et, pour les livreurs, recevoir les courses proches."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Anggelos utilise l'appareil photo pour les photos de votre pièce d'identité, de votre véhicule et des preuves de livraison.",
+          "photosPermission": "Anggelos accède à vos photos pour joindre les documents de votre dossier."
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

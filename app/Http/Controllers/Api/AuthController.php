@@ -51,30 +51,25 @@ class AuthController extends Controller
             'email' => 'required|string|email|max:255|unique:users',
             'phone' => 'required|string|max:30|unique:users',
             'password' => 'required|string|min:6',
+            // Pièce d'identité : informations + photos recto/verso
             'id_card_type' => 'required|string|in:CNI,Passport,Carte Electeur',
-            'id_card_number' => 'nullable|string|max:100',
-            'id_card_recto' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-            'id_card_verso' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-            'id_card_image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-            'vehicle_type' => 'required|string|in:Motorcycle,Bicycle,Car,Van',
-            'vehicle_plate' => 'nullable|string|max:50',
-            'vehicle_plate_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'id_card_number' => 'required|string|max:100',
+            'id_card_recto' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'id_card_verso' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+            // Moyen de déplacement : Moto, Voiture ou Van, tous immatriculés
+            'vehicle_type' => 'required|string|in:Motorcycle,Car,Van',
+            'vehicle_plate' => 'required|string|max:50',
             'vehicle_photo' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'vehicle_plate_photo' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+        ], [
+            'id_card_number.required' => 'Le numéro de la pièce d\'identité est obligatoire.',
+            'id_card_recto.required' => 'La photo recto de la pièce d\'identité est obligatoire.',
+            'id_card_verso.required' => 'La photo verso de la pièce d\'identité est obligatoire.',
+            'vehicle_type.in' => 'Choisissez Moto, Voiture ou Van.',
+            'vehicle_plate.required' => 'Le numéro de plaque d\'immatriculation est obligatoire.',
+            'vehicle_photo.required' => 'La photo du véhicule est obligatoire.',
+            'vehicle_plate_photo.required' => 'La photo de la plaque d\'immatriculation est obligatoire.',
         ]);
-
-        // Validation additionnelle : recto + verso obligatoires si id_card_image non fourni
-        if (!$request->hasFile('id_card_image') && (!$request->hasFile('id_card_recto') || !$request->hasFile('id_card_verso'))) {
-            throw ValidationException::withMessages([
-                'id_card_recto' => ['Les photos recto et verso de la pièce d\'identité sont obligatoires.'],
-            ]);
-        }
-
-        // Validation additionnelle : photo de plaque obligatoire si la plaque est renseignée
-        if (!empty($validated['vehicle_plate']) && !$request->hasFile('vehicle_plate_photo')) {
-            throw ValidationException::withMessages([
-                'vehicle_plate_photo' => ['La photo de la plaque d\'immatriculation est obligatoire lorsque le numéro de plaque est renseigné.'],
-            ]);
-        }
 
         $user = User::create([
             'name' => $validated['name'],
@@ -84,34 +79,21 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
-        // Stockage sécurisé des pièces d'identité & du véhicule
-        $idCardRectoPath = $request->hasFile('id_card_recto')
-            ? $request->file('id_card_recto')->store('kyc/id_cards/recto', 'public')
-            : null;
-
-        $idCardVersoPath = $request->hasFile('id_card_verso')
-            ? $request->file('id_card_verso')->store('kyc/id_cards/verso', 'public')
-            : null;
-
-        $legacyIdCardPath = $request->hasFile('id_card_image')
-            ? $request->file('id_card_image')->store('kyc/id_cards', 'public')
-            : ($idCardRectoPath ?? $idCardVersoPath);
-
+        // Stockage des pièces d'identité & du véhicule (dossier transmis à l'admin)
+        $idCardRectoPath = $request->file('id_card_recto')->store('kyc/id_cards/recto', 'public');
+        $idCardVersoPath = $request->file('id_card_verso')->store('kyc/id_cards/verso', 'public');
         $vehiclePhotoPath = $request->file('vehicle_photo')->store('kyc/vehicles/photos', 'public');
-
-        $vehiclePlatePhotoPath = $request->hasFile('vehicle_plate_photo')
-            ? $request->file('vehicle_plate_photo')->store('kyc/vehicles/plates', 'public')
-            : null;
+        $vehiclePlatePhotoPath = $request->file('vehicle_plate_photo')->store('kyc/vehicles/plates', 'public');
 
         $profile = CourierProfile::create([
             'user_id' => $user->id,
             'id_card_type' => $validated['id_card_type'],
-            'id_card_number' => $validated['id_card_number'] ?? null,
-            'id_card_recto_path' => $idCardRectoPath ?? $legacyIdCardPath,
+            'id_card_number' => $validated['id_card_number'],
+            'id_card_recto_path' => $idCardRectoPath,
             'id_card_verso_path' => $idCardVersoPath,
-            'id_card_image_path' => $legacyIdCardPath,
+            'id_card_image_path' => $idCardRectoPath,
             'vehicle_type' => $validated['vehicle_type'],
-            'vehicle_plate' => $validated['vehicle_plate'] ?? null,
+            'vehicle_plate' => $validated['vehicle_plate'],
             'vehicle_plate_photo_path' => $vehiclePlatePhotoPath,
             'vehicle_photo_path' => $vehiclePhotoPath,
             'status' => 'pending', // Validation Admin obligatoire

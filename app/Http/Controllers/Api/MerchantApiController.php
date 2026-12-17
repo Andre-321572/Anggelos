@@ -88,7 +88,7 @@ class MerchantApiController extends Controller
             'recipient_phone' => 'required|string|max:30',
             'parcel_description' => 'nullable|string',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Bicycle,Car,Van',
+            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
             'cod_amount' => 'nullable|numeric|min:0',
             'webhook_url' => 'nullable|url',
         ]);
@@ -106,7 +106,7 @@ class MerchantApiController extends Controller
         );
 
         $trackingCode = 'ANG-' . strtoupper(Str::random(4)) . '-' . rand(100, 999);
-        $otpCode = str_pad((string) rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+        $otpCode = (string) random_int(1000, 9999);
 
         $delivery = Delivery::create([
             'tracking_code' => $trackingCode,
@@ -123,6 +123,7 @@ class MerchantApiController extends Controller
             'recipient_phone' => $validated['recipient_phone'],
             'parcel_description' => $validated['parcel_description'] ?? 'Commande E-Commerce',
             'parcel_weight_kg' => $validated['parcel_weight_kg'] ?? 1.0,
+            'vehicle_type' => $validated['vehicle_type'] ?? 'Motorcycle',
             'delivery_fee' => $estimate['total_fee'],
             'cod_amount' => $validated['cod_amount'] ?? 0.00,
             'webhook_url' => $validated['webhook_url'] ?? $merchantKey->webhook_url,
@@ -141,7 +142,8 @@ class MerchantApiController extends Controller
         event(new \App\Events\DeliveryStatusUpdated($delivery, 'Nouvelle commande e-commerce'));
 
         $pushService = new \App\Services\PushNotificationService();
-        $pushService->notifyOnlineCouriers(
+        $pushService->notifyNearbyCouriers(
+            $delivery,
             '🛒 Commande E-Commerce Disponible !',
             "Course marchande vers {$validated['dropoff_address']} ({$estimate['total_fee']} FCFA)",
             ['delivery_id' => $delivery->id]
@@ -180,10 +182,11 @@ class MerchantApiController extends Controller
             return response()->json(['message' => 'Clé API Marchand invalide.'], 401);
         }
 
-        $delivery = Delivery::where('tracking_code', $trackingCode)
-            ->orWhere(function ($q) use ($trackingCode, $merchantKey) {
-                $q->where('merchant_reference', $trackingCode)
-                    ->where('client_id', $merchantKey->user_id);
+        // Un marchand ne peut consulter que ses propres livraisons (code de suivi ou référence marchand)
+        $delivery = Delivery::where('client_id', $merchantKey->user_id)
+            ->where(function ($q) use ($trackingCode) {
+                $q->where('tracking_code', $trackingCode)
+                    ->orWhere('merchant_reference', $trackingCode);
             })
             ->with(['courier:id,name,phone', 'logs'])
             ->first();

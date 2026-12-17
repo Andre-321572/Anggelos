@@ -28,6 +28,21 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    /*
+    | PayGate Global (agrégateur Mobile Money au Togo). Le paiement Mobile Money
+    | reste désactivé dans l'app tant que PAYGATE_AUTH_TOKEN n'est pas renseigné.
+    | Les codes réseau sont à confirmer dans la documentation du tableau de bord
+    | marchand PayGate (la documentation complète n'est pas publique).
+    */
+    'paygate' => [
+        'auth_token' => env('PAYGATE_AUTH_TOKEN'),
+        'base_url' => env('PAYGATE_BASE_URL', 'https://paygateglobal.com'),
+        'networks' => [
+            'mixx' => env('PAYGATE_NETWORK_MIXX', 'TMONEY'),
+            'moov' => env('PAYGATE_NETWORK_MOOV', 'FLOOZ'),
+        ],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

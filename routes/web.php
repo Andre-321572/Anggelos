@@ -1,15 +1,16 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return redirect()->route('admin.dashboard');
-});
+// Page d'accueil publique & téléchargement de l'application Android
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/telecharger/android', [HomeController::class, 'downloadApk'])->name('download.apk');
 
 // Authentification Admin Web
 Route::get('/admin/login', [AdminDashboardController::class, 'showLoginForm'])->name('admin.login');
-Route::post('/admin/login', [AdminDashboardController::class, 'login']);
+Route::post('/admin/login', [AdminDashboardController::class, 'login'])->middleware('throttle:auth');
 Route::post('/admin/logout', [AdminDashboardController::class, 'logout'])->name('admin.logout');
 Route::get('/login', [AdminDashboardController::class, 'showLoginForm'])->name('login');
 

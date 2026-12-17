@@ -26,6 +26,7 @@ class Delivery extends Model
         'recipient_phone',
         'parcel_description',
         'parcel_weight_kg',
+        'vehicle_type',
         'delivery_fee',
         'courier_earnings',
         'platform_fee',
@@ -34,11 +35,23 @@ class Delivery extends Model
         'webhook_url',
         'cod_amount',
         'cod_collected',
+        'payment_method',
+        'payment_status',
+        'paid_at',
         'rating',
         'review_comment',
         'status',
         'pickup_at',
         'delivered_at',
+    ];
+
+    /**
+     * Le code OTP prouve la remise au destinataire : il ne doit jamais être
+     * sérialisé vers le livreur. Seul le client propriétaire le reçoit,
+     * via makeVisible('otp_code') dans ses propres endpoints.
+     */
+    protected $hidden = [
+        'otp_code',
     ];
 
     protected $casts = [
@@ -53,7 +66,25 @@ class Delivery extends Model
         'rating' => 'integer',
         'pickup_at' => 'datetime',
         'delivered_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
+
+    /**
+     * Le contact du destinataire n'est révélé au livreur qu'une fois le colis récupéré.
+     */
+    public function hideRecipientContactUntilPickup(): static
+    {
+        if (in_array($this->status, ['pending', 'accepted'], true)) {
+            $this->makeHidden(['recipient_name', 'recipient_phone']);
+        }
+
+        return $this;
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
+    }
 
     public function client()
     {

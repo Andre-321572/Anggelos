@@ -5,11 +5,18 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Delivery;
 use App\Models\DeliveryLog;
+use App\Services\Payments\PaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class ClientDeliveryController extends Controller
 {
+    /**
+     * Seuls champs du profil livreur exposés au client (véhicule + position de suivi).
+     * Les données KYC, le solde et le numéro Mobile Money restent privés.
+     */
+    private const PUBLIC_COURIER_PROFILE = 'courier.courierProfile:id,user_id,vehicle_type,vehicle_plate,current_latitude,current_longitude,last_location_updated_at';
+
     /**
      * Obtenir une estimation dynamique du prix et de la durée avant création
      */
@@ -21,7 +28,7 @@ class ClientDeliveryController extends Controller
             'dropoff_latitude' => 'required|numeric',
             'dropoff_longitude' => 'required|numeric',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Bicycle,Car,Van',
+            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
         ]);
 
         $pricingService = new \App\Services\PricingService();
@@ -40,7 +47,7 @@ class ClientDeliveryController extends Controller
     /**
      * Créer une commande de livraison avec tarification dynamique
      */
-    public function createDelivery(Request $request)
+    public function createDelivery(Request $request, PaymentService $payments)
     {
         $validated = $request->validate([
             'pickup_address' => 'required|string|max:255',
@@ -53,8 +60,14 @@ class ClientDeliveryController extends Controller
             'recipient_phone' => 'required|string|max:30',
             'parcel_description' => 'nullable|string',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Bicycle,Car,Van',
+            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'payment_method' => 'nullable|string|in:cash,mixx,moov',
         ]);
+
+        $paymentMethod = $validated['payment_method'] ?? 'cash';
+        if (!$payments->isAvailable($paymentMethod)) {
+            return response()->json(['message' => 'Le paiement Mobile Money n\'est pas encore disponible. Choisissez le paiement en espèces.'], 422);
+        }
 
         $user = $request->user();
 
@@ -69,7 +82,7 @@ class ClientDeliveryController extends Controller
         );
 
         $trackingCode = 'ANG-' . strtoupper(Str::random(4)) . '-' . rand(100, 999);
-        $otpCode = str_pad((string) rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+        $otpCode = (string) random_int(1000, 9999);
 
         $delivery = Delivery::create([
             'tracking_code' => $trackingCode,
@@ -85,8 +98,11 @@ class ClientDeliveryController extends Controller
             'recipient_phone' => $validated['recipient_phone'],
             'parcel_description' => $validated['parcel_description'] ?? 'Colis Standard',
             'parcel_weight_kg' => $validated['parcel_weight_kg'] ?? 1.0,
+            'vehicle_type' => $validated['vehicle_type'] ?? 'Motorcycle',
             'delivery_fee' => $estimate['total_fee'],
             'cod_amount' => $request->input('cod_amount', 0.00),
+            'payment_method' => $paymentMethod,
+            'payment_status' => 'unpaid',
             'status' => 'pending',
         ]);
 
@@ -101,9 +117,10 @@ class ClientDeliveryController extends Controller
         // Dispatch WebSocket Event
         event(new \App\Events\DeliveryStatusUpdated($delivery, 'Nouvelle livraison disponible'));
 
-        // Dispatch Push Notifications aux livreurs en ligne
+        // Push aux livreurs en ligne, du bon véhicule, proches du ramassage
         $pushService = new \App\Services\PushNotificationService();
-        $pushService->notifyOnlineCouriers(
+        $pushService->notifyNearbyCouriers(
+            $delivery,
             '📦 Nouvelle Livraison Disponible !',
             "Course vers {$validated['dropoff_address']} pour {$estimate['total_fee']} FCFA",
             ['delivery_id' => $delivery->id]
@@ -111,7 +128,7 @@ class ClientDeliveryController extends Controller
 
         return response()->json([
             'message' => 'Demande de livraison créée avec succès',
-            'delivery' => $delivery,
+            'delivery' => $delivery->makeVisible('otp_code'),
             'pricing_estimate' => $estimate,
         ], 201);
     }
@@ -124,12 +141,12 @@ class ClientDeliveryController extends Controller
         $user = $request->user();
 
         $deliveries = Delivery::where('client_id', $user->id)
-            ->with(['courier:id,name,phone', 'courier.courierProfile'])
+            ->with(['courier:id,name,phone', self::PUBLIC_COURIER_PROFILE])
             ->orderBy('created_at', 'desc')
             ->get();
 
         return response()->json([
-            'deliveries' => $deliveries,
+            'deliveries' => $deliveries->makeVisible('otp_code'),
         ]);
     }
 
@@ -142,7 +159,7 @@ class ClientDeliveryController extends Controller
 
         $delivery = Delivery::where('id', $id)
             ->where('client_id', $user->id)
-            ->with(['courier:id,name,phone', 'courier.courierProfile', 'logs'])
+            ->with(['courier:id,name,phone', self::PUBLIC_COURIER_PROFILE, 'logs'])
             ->first();
 
         if (!$delivery) {
@@ -150,7 +167,7 @@ class ClientDeliveryController extends Controller
         }
 
         return response()->json([
-            'delivery' => $delivery,
+            'delivery' => $delivery->makeVisible('otp_code'),
         ]);
     }
 
@@ -167,12 +184,17 @@ class ClientDeliveryController extends Controller
             return response()->json(['message' => 'Livraison non trouvée.'], 404);
         }
 
-        if ($delivery->status !== 'pending') {
+        // Mise à jour conditionnelle : si un livreur accepte au même instant, l'annulation échoue
+        $cancelled = Delivery::whereKey($delivery->id)
+            ->where('status', 'pending')
+            ->whereNull('courier_id')
+            ->update(['status' => 'cancelled']);
+
+        if (!$cancelled) {
             return response()->json(['message' => 'Impossible d\'annuler une livraison déjà prise en charge.'], 400);
         }
 
-        $delivery->status = 'cancelled';
-        $delivery->save();
+        $delivery->refresh();
 
         DeliveryLog::create([
             'delivery_id' => $delivery->id,
@@ -221,13 +243,14 @@ class ClientDeliveryController extends Controller
     /**
      * Création de livraisons en lot / groupage (Batching Multi-Drop) avec remise groupée
      */
-    public function createBatchDeliveries(Request $request)
+    public function createBatchDeliveries(Request $request, PaymentService $payments)
     {
         $validated = $request->validate([
             'pickup_address' => 'required|string|max:255',
             'pickup_latitude' => 'required|numeric',
             'pickup_longitude' => 'required|numeric',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Bicycle,Car,Van',
+            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'payment_method' => 'nullable|string|in:cash,mixx,moov',
             'items' => 'required|array|min:1|max:20',
             'items.*.dropoff_address' => 'required|string|max:255',
             'items.*.dropoff_latitude' => 'required|numeric',
@@ -238,6 +261,11 @@ class ClientDeliveryController extends Controller
             'items.*.parcel_weight_kg' => 'nullable|numeric|min:0.1',
             'items.*.cod_amount' => 'nullable|numeric|min:0',
         ]);
+
+        $paymentMethod = $validated['payment_method'] ?? 'cash';
+        if (!$payments->isAvailable($paymentMethod)) {
+            return response()->json(['message' => 'Le paiement Mobile Money n\'est pas encore disponible. Choisissez le paiement en espèces.'], 422);
+        }
 
         $user = $request->user();
         $batchCode = 'BATCH-' . strtoupper(Str::random(4)) . '-' . rand(100, 999);
@@ -260,7 +288,7 @@ class ClientDeliveryController extends Controller
             $totalBatchFee += $fee;
 
             $trackingCode = 'ANG-' . strtoupper(Str::random(4)) . '-' . rand(100, 999);
-            $otpCode = str_pad((string) rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+            $otpCode = (string) random_int(1000, 9999);
 
             $delivery = Delivery::create([
                 'tracking_code' => $trackingCode,
@@ -277,8 +305,11 @@ class ClientDeliveryController extends Controller
                 'recipient_phone' => $item['recipient_phone'],
                 'parcel_description' => $item['parcel_description'] ?? 'Colis Groupé',
                 'parcel_weight_kg' => $item['parcel_weight_kg'] ?? 1.0,
+                'vehicle_type' => $validated['vehicle_type'] ?? 'Motorcycle',
                 'delivery_fee' => $fee,
                 'cod_amount' => $item['cod_amount'] ?? 0.00,
+                'payment_method' => $paymentMethod,
+                'payment_status' => 'unpaid',
                 'status' => 'pending',
             ]);
 
@@ -290,12 +321,13 @@ class ClientDeliveryController extends Controller
                 'longitude' => $validated['pickup_longitude'],
             ]);
 
-            $createdDeliveries[] = $delivery;
+            $createdDeliveries[] = $delivery->makeVisible('otp_code');
         }
 
-        // Push Notifications aux livreurs
+        // Push aux livreurs proches (même point de ramassage et même véhicule pour tout le lot)
         $pushService = new \App\Services\PushNotificationService();
-        $pushService->notifyOnlineCouriers(
+        $pushService->notifyNearbyCouriers(
+            $createdDeliveries[0],
             '📦 Lot de Livraisons Disponible !',
             count($createdDeliveries) . " courses groupées ({$batchCode}) pour un total de {$totalBatchFee} FCFA",
             ['batch_code' => $batchCode]

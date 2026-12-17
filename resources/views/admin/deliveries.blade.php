@@ -51,6 +51,7 @@
                             <th class="px-6 py-4">Destinataire (Appel)</th>
                             <th class="px-6 py-4">Livreur Assigné</th>
                             <th class="px-6 py-4">Tarif</th>
+                            <th class="px-6 py-4">Paiement</th>
                             <th class="px-6 py-4 text-right">Statut</th>
                         </tr>
                     </thead>
@@ -99,6 +100,24 @@
                                                 COD: {{ number_format($delivery->cod_amount, 0, ',', ' ') }} FCFA
                                             </span>
                                         </div>
+                                    @endif
+                                    <p class="mt-1 text-[11px] text-slate-500 font-semibold">
+                                        {{ ['Motorcycle' => '🏍️ Moto', 'Car' => '🚗 Voiture', 'Van' => '🚐 Van'][$delivery->vehicle_type] ?? $delivery->vehicle_type }}
+                                    </p>
+                                </td>
+                                <td class="px-6 py-4">
+                                    @if($delivery->payment_method)
+                                        <p class="text-xs font-bold text-slate-800">
+                                            {{ \App\Services\Payments\PaymentService::METHODS[$delivery->payment_method] ?? $delivery->payment_method }}
+                                        </p>
+                                        <span class="inline-block mt-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded border
+                                            @if($delivery->payment_status === 'paid') text-emerald-700 bg-emerald-50 border-emerald-200
+                                            @elseif($delivery->payment_status === 'pending') text-sky-700 bg-sky-50 border-sky-200
+                                            @else text-amber-700 bg-amber-50 border-amber-200 @endif">
+                                            {{ ['paid' => 'PAYÉ', 'pending' => 'EN ATTENTE', 'unpaid' => 'NON PAYÉ'][$delivery->payment_status] ?? strtoupper($delivery->payment_status) }}
+                                        </span>
+                                    @else
+                                        <span class="text-[11px] text-slate-400 font-semibold">Facturé au marchand</span>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-right">

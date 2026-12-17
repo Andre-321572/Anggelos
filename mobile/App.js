@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, View, SafeAreaView, StatusBar } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, SafeAreaView, StatusBar, ActivityIndicator, Image } from 'react-native';
 
 import AuthScreen from './src/screens/AuthScreen';
 import CourierKycPendingScreen from './src/screens/CourierKycPendingScreen';
@@ -8,12 +8,37 @@ import CourierDeliveryDetailScreen from './src/screens/CourierDeliveryDetailScre
 import ClientHomeScreen from './src/screens/ClientHomeScreen';
 import ClientTrackingScreen from './src/screens/ClientTrackingScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
-import { authService } from './src/services/api';
+import { authService, restoreSession, setAuthToken } from './src/services/api';
+import { useCourierLocationSharing } from './src/services/courierLocation';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedDeliveryId, setSelectedDeliveryId] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [booting, setBooting] = useState(true);
+  const [courierOnline, setCourierOnline] = useState(false);
+
+  const isApprovedCourier =
+    currentUser?.role === 'courier' && currentUser?.courier_profile?.status === 'approved';
+
+  // Disponibilité du livreur, reprise du serveur à chaque connexion
+  useEffect(() => {
+    setCourierOnline(!!currentUser?.courier_profile?.is_online);
+  }, [currentUser?.id]);
+
+  // Le livreur partage sa position tant qu'il est en ligne ou sur une course
+  const courierLocation = useCourierLocationSharing(
+    isApprovedCourier && (courierOnline || !!selectedDeliveryId)
+  );
+
+  // Reprendre la session enregistrée sur le téléphone
+  useEffect(() => {
+    restoreSession()
+      .then((user) => {
+        if (user) setCurrentUser(user);
+      })
+      .finally(() => setBooting(false));
+  }, []);
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
@@ -25,8 +50,9 @@ export default function App() {
     try {
       await authService.logout();
     } catch (e) {
-      // Ignore
+      // Hors connexion : on oublie quand même la session locale
     }
+    setAuthToken(null);
     setCurrentUser(null);
     setSelectedDeliveryId(null);
     setShowProfile(false);
@@ -43,6 +69,15 @@ export default function App() {
 
   // Render View depending on Role & Authentication State
   const renderContent = () => {
+    if (booting) {
+      return (
+        <View style={styles.splash}>
+          <Image source={require('./assets/logo.png')} style={styles.splashLogo} resizeMode="contain" />
+          <ActivityIndicator size="large" color="#0052cc" />
+        </View>
+      );
+    }
+
     if (!currentUser) {
       return <AuthScreen onLoginSuccess={handleLoginSuccess} />;
     }
@@ -84,6 +119,9 @@ export default function App() {
       return (
         <CourierHomeScreen
           user={currentUser}
+          isOnline={courierOnline}
+          onOnlineChange={setCourierOnline}
+          location={courierLocation}
           onSelectDelivery={(id) => setSelectedDeliveryId(id)}
           onLogout={handleLogout}
           onOpenProfile={() => setShowProfile(true)}
@@ -123,5 +161,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  splash: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  splashLogo: {
+    width: 160,
+    height: 160,
+    marginBottom: 24,
   },
 });

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientDeliveryController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\MerchantApiController;
+use App\Http\Controllers\Api\PaymentController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,10 +14,12 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
-    // Authentification publique
-    Route::post('/register/client', [AuthController::class, 'registerClient']);
-    Route::post('/register/courier', [AuthController::class, 'registerCourier']);
-    Route::post('/login', [AuthController::class, 'login']);
+    // Authentification publique (limitée contre le brute force)
+    Route::middleware('throttle:auth')->group(function () {
+        Route::post('/register/client', [AuthController::class, 'registerClient']);
+        Route::post('/register/courier', [AuthController::class, 'registerCourier']);
+        Route::post('/login', [AuthController::class, 'login']);
+    });
 
     // Routes protégées par Sanctum
     Route::middleware('auth:sanctum')->group(function () {
@@ -25,6 +28,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/user/push-token', [AuthController::class, 'savePushToken']);
         Route::post('/user/profile', [AuthController::class, 'updateProfile']);
         Route::post('/user/change-password', [AuthController::class, 'changePassword']);
+
+        // Moyens de paiement disponibles (Espèces, Mixx by Yas, Moov Money)
+        Route::get('/payment-methods', [PaymentController::class, 'methods']);
 
         // Routes Client
         Route::prefix('client')->group(function () {
@@ -50,13 +56,21 @@ Route::prefix('v1')->group(function () {
             Route::get('/available-orders', [CourierController::class, 'availableOrders']);
             Route::post('/deliveries/{id}/accept', [CourierController::class, 'acceptDelivery']);
             Route::post('/deliveries/{id}/update-status', [CourierController::class, 'updateDeliveryStatus']);
-            Route::post('/deliveries/{id}/complete-otp', [CourierController::class, 'completeDeliveryWithOtp']);
+            Route::post('/deliveries/{id}/complete-otp', [CourierController::class, 'completeDeliveryWithOtp'])
+                ->middleware('throttle:otp');
+            Route::get('/deliveries/{id}/payment', [CourierController::class, 'paymentStatus']);
+            Route::post('/deliveries/{id}/payment/cash', [CourierController::class, 'confirmCashPayment']);
+            Route::post('/deliveries/{id}/payment/mobile-money', [CourierController::class, 'requestMobileMoneyPayment']);
             Route::get('/my-deliveries', [CourierController::class, 'myDeliveries']);
             Route::get('/wallet', [CourierController::class, 'getWallet']);
             Route::post('/wallet/settings', [CourierController::class, 'updateWalletSettings']);
             Route::post('/wallet/payout', [CourierController::class, 'requestPayout']);
         });
     });
+
+    // Notification de paiement PayGate Global (à déclarer dans le tableau de bord marchand)
+    Route::post('/payments/paygate/callback', [PaymentController::class, 'paygateCallback'])
+        ->name('payments.paygate.callback');
 
     // Endpoints API Marchand publics sécurisés par Header X-Api-Key
     Route::prefix('merchant-api')->group(function () {

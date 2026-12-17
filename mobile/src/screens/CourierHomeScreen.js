@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,42 +10,70 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
+  RefreshControl,
 } from 'react-native';
 import { courierService } from '../services/api';
+import { LOCATION_STATUS_TEXT } from '../services/courierLocation';
+import { formatFcfa, statusColor, statusLabel, vehicleLabel } from '../utils/labels';
 
-export default function CourierHomeScreen({ user, onSelectDelivery, onLogout, onOpenProfile }) {
-  const [isOnline, setIsOnline] = useState(user?.courier_profile?.is_online || false);
+const PAYOUT_PROVIDERS = ['Mixx by Yas', 'Moov Money'];
+// Anciens noms d'opérateurs enregistrés avant le changement de marque
+const LEGACY_PROVIDERS = { 'T-Money': 'Mixx by Yas', Flooz: 'Moov Money' };
+const POLL_INTERVAL_MS = 15000;
+
+export default function CourierHomeScreen({
+  user,
+  isOnline,
+  onOnlineChange,
+  location,
+  onSelectDelivery,
+  onLogout,
+  onOpenProfile,
+}) {
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [togglingOnline, setTogglingOnline] = useState(false);
+  const [accepting, setAccepting] = useState(null);
   const [tab, setTab] = useState('available'); // 'available', 'my_deliveries', 'wallet'
   const [availableOrders, setAvailableOrders] = useState([]);
+  const [availableInfo, setAvailableInfo] = useState({ message: null, radiusKm: null });
   const [myDeliveries, setMyDeliveries] = useState([]);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
 
   // Wallet state
   const [wallet, setWallet] = useState(null);
   const [payoutAmount, setPayoutAmount] = useState('');
-  const [mmProvider, setMmProvider] = useState('T-Money');
+  const [mmProvider, setMmProvider] = useState(PAYOUT_PROVIDERS[0]);
   const [mmNumber, setMmNumber] = useState('');
   const [submittingPayout, setSubmittingPayout] = useState(false);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async ({ silent = false } = {}) => {
+    const currentTab = tabRef.current;
+    if (!silent) setLoading(true);
     try {
-      if (tab === 'available') {
+      if (currentTab === 'available') {
         const res = await courierService.getAvailableOrders();
+        if (tabRef.current !== currentTab) return;
         setAvailableOrders(res.deliveries || []);
-      } else if (tab === 'my_deliveries') {
+        setAvailableInfo({ message: res.message || null, radiusKm: res.radius_km || null });
+      } else if (currentTab === 'my_deliveries') {
         const res = await courierService.getMyDeliveries();
+        if (tabRef.current !== currentTab) return;
         setMyDeliveries(res.deliveries || []);
-      } else if (tab === 'wallet') {
+      } else if (currentTab === 'wallet') {
         const res = await courierService.getWallet();
+        if (tabRef.current !== currentTab) return;
         setWallet(res);
-        if (res.mobile_money_provider) setMmProvider(res.mobile_money_provider);
+        if (res.mobile_money_provider) {
+          setMmProvider(LEGACY_PROVIDERS[res.mobile_money_provider] || res.mobile_money_provider);
+        }
         if (res.mobile_money_number) setMmNumber(res.mobile_money_number);
       }
     } catch (err) {
-      console.log('Error loading courier data', err);
+      console.log('Error loading courier data', err?.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -53,29 +81,57 @@ export default function CourierHomeScreen({ user, onSelectDelivery, onLogout, on
     loadData();
   }, [tab]);
 
+  // Nouvelles courses proches : actualisation automatique tant que le livreur est en ligne
+  useEffect(() => {
+    if (tab !== 'available' || !isOnline) return undefined;
+    const timer = setInterval(() => loadData({ silent: true }), POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [tab, isOnline]);
+
+  // Dès que la première position est envoyée, les courses proches deviennent visibles
+  const hasSentLocation = !!location?.lastSentAt;
+  useEffect(() => {
+    if (hasSentLocation && tab === 'available') loadData({ silent: true });
+  }, [hasSentLocation]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await loadData({ silent: true });
+    setRefreshing(false);
+  };
+
   const handleToggleOnline = async () => {
+    setTogglingOnline(true);
     try {
       const res = await courierService.toggleOnline();
-      setIsOnline(res.is_online);
-      Alert.alert('Statut', res.message);
+      onOnlineChange(res.is_online);
+      if (tab === 'available') loadData({ silent: true });
     } catch (err) {
-      Alert.alert('Erreur', err.response?.data?.message || 'Impossible de changer de statut.');
+      Alert.alert('Erreur', err.response?.data?.message || err.message || 'Impossible de changer de statut.');
+    } finally {
+      setTogglingOnline(false);
     }
   };
 
   const handleAcceptOrder = async (id) => {
+    setAccepting(id);
     try {
       const res = await courierService.acceptDelivery(id);
-      Alert.alert('Course Acceptée !', `Livraison ${res.delivery.tracking_code} assignée.`);
       onSelectDelivery(res.delivery.id);
     } catch (err) {
-      Alert.alert('Erreur', err.response?.data?.message || 'Impossible d\'accepter cette livraison.');
+      Alert.alert('Course indisponible', err.response?.data?.message || err.message || 'Impossible d\'accepter cette livraison.');
+      loadData({ silent: true });
+    } finally {
+      setAccepting(null);
     }
   };
 
+  const locationProblem = isOnline ? LOCATION_STATUS_TEXT[location?.status] : null;
+  const showLocationWarning = ['denied', 'unavailable', 'error'].includes(location?.status);
+
   const handleSaveWalletSettings = async () => {
     if (!mmNumber) {
-      Alert.alert('Erreur', 'Veuillez saisir votre numéro Mobile Money (T-Money, Flooz, etc.)');
+      Alert.alert('Erreur', 'Veuillez saisir votre numéro Mobile Money (Mixx by Yas ou Moov Money).');
       return;
     }
     try {
@@ -139,11 +195,25 @@ export default function CourierHomeScreen({ user, onSelectDelivery, onLogout, on
         <View style={styles.onlineTextGroup}>
           <Text style={styles.onlineTitle}>Disponibilité : {isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</Text>
           <Text style={styles.onlineSub}>
-            {isOnline ? 'Prêt à recevoir des commandes proches' : 'Passez en ligne pour recevoir des courses'}
+            {!isOnline
+              ? 'Passez en ligne pour recevoir des courses'
+              : location?.status === 'sharing'
+                ? `📡 Position partagée · courses à moins de ${availableInfo.radiusKm || 5} km`
+                : locationProblem || 'Prêt à recevoir des courses proches'}
           </Text>
         </View>
-        <Switch value={isOnline} onValueChange={handleToggleOnline} trackColor={{ false: '#334155', true: '#10b981' }} />
+        {togglingOnline ? (
+          <ActivityIndicator color="#10b981" />
+        ) : (
+          <Switch value={isOnline} onValueChange={handleToggleOnline} trackColor={{ false: '#334155', true: '#10b981' }} />
+        )}
       </View>
+
+      {isOnline && showLocationWarning && (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningText}>⚠️ {locationProblem}</Text>
+        </View>
+      )}
 
       {/* Tabs */}
       <View style={styles.tabsContainer}>
@@ -185,7 +255,7 @@ export default function CourierHomeScreen({ user, onSelectDelivery, onLogout, on
             <Text style={styles.cardHeader}>📱 Configuration Mobile Money</Text>
             <Text style={styles.label}>Opérateur Mobile</Text>
             <View style={styles.optionsRow}>
-              {['T-Money', 'Flooz', 'Orange Money', 'Wave'].map((prov) => (
+              {PAYOUT_PROVIDERS.map((prov) => (
                 <TouchableOpacity
                   key={prov}
                   style={[styles.chip, mmProvider === prov && styles.chipActive]}
@@ -260,24 +330,50 @@ export default function CourierHomeScreen({ user, onSelectDelivery, onLogout, on
           data={tab === 'available' ? availableOrders : myDeliveries}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContainer}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#10b981" />}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>
+              {tab === 'available'
+                ? availableInfo.message || 'Aucune course autour de vous pour le moment. La liste se met à jour toute seule.'
+                : 'Aucune course acceptée pour le moment.'}
+            </Text>
+          }
           renderItem={({ item }) => (
             <View style={styles.orderCard}>
               <View style={styles.orderHeader}>
                 <Text style={styles.trackingCode}>{item.tracking_code}</Text>
-                <Text style={styles.feeBadge}>{item.delivery_fee} FCFA</Text>
+                <Text style={styles.feeBadge}>{formatFcfa(item.delivery_fee)}</Text>
               </View>
 
-              <Text style={styles.routeText}>📍 Collecte : {item.pickup_address}</Text>
-              <Text style={styles.routeText}>🏁 Livraison : {item.dropoff_address}</Text>
-              <Text style={styles.clientText}>👤 Destinataire : {item.recipient_name} ({item.recipient_phone})</Text>
+              {tab === 'available' ? (
+                <Text style={styles.distanceText}>
+                  📍 Ramassage à {item.distance_to_pickup_km} km de vous · {vehicleLabel(item.vehicle_type)}
+                </Text>
+              ) : (
+                <Text style={[styles.statusText, { color: statusColor(item.status) }]}>● {statusLabel(item.status)}</Text>
+              )}
+
+              <Text style={styles.routeText}>🟢 Collecte : {item.pickup_address}</Text>
+              <Text style={styles.routeText}>🔴 Livraison : {item.dropoff_address}</Text>
+              {!!item.parcel_description && <Text style={styles.clientText}>📦 {item.parcel_description}</Text>}
+              {!!item.recipient_phone && (
+                <Text style={styles.clientText}>👤 Destinataire : {item.recipient_name} ({item.recipient_phone})</Text>
+              )}
 
               {tab === 'available' ? (
-                <TouchableOpacity style={styles.acceptBtn} onPress={() => handleAcceptOrder(item.id)}>
-                  <Text style={styles.acceptBtnText}>⚡ Accepter la Course</Text>
+                <TouchableOpacity
+                  style={styles.acceptBtn}
+                  onPress={() => handleAcceptOrder(item.id)}
+                  disabled={accepting !== null}>
+                  {accepting === item.id ? (
+                    <ActivityIndicator color="#0f172a" />
+                  ) : (
+                    <Text style={styles.acceptBtnText}>⚡ Accepter la course</Text>
+                  )}
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity style={styles.detailBtn} onPress={() => onSelectDelivery(item.id)}>
-                  <Text style={styles.detailBtnText}>Gérer la Livraison &rarr;</Text>
+                  <Text style={styles.detailBtnText}>Gérer la livraison &rarr;</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -419,14 +515,40 @@ const styles = StyleSheet.create({
   clientText: {
     color: '#94a3b8',
     fontSize: 12,
-    marginTop: 4,
-    marginBottom: 12,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  distanceText: {
+    color: '#10b981',
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginBottom: 6,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginBottom: 6,
+  },
+  warningBox: {
+    marginHorizontal: 20,
+    marginTop: -6,
+    marginBottom: 14,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+  },
+  warningText: {
+    color: '#fbbf24',
+    fontSize: 12,
   },
   acceptBtn: {
     backgroundColor: '#10b981',
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
+    marginTop: 8,
   },
   acceptBtnText: {
     color: '#0f172a',
@@ -438,6 +560,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
+    marginTop: 8,
   },
   detailBtnText: {
     color: '#ffffff',

@@ -66,7 +66,8 @@ class PricingService
         $currentHour = Carbon::now()->hour;
         $isRushHour = ($currentHour >= 7 && $currentHour <= 9) || ($currentHour >= 17 && $currentHour <= 19);
         $surgeConfig = \App\Models\SystemSetting::get('surge_multiplier');
-        $surgeMultiplier = $surgeConfig ? (float) $surgeConfig : ($isRushHour ? 1.20 : 1.00);
+        // Le coefficient configuré par l'admin ne s'applique qu'aux heures de pointe
+        $surgeMultiplier = $isRushHour ? ($surgeConfig ? (float) $surgeConfig : 1.20) : 1.00;
 
         $subtotal = ($baseFee + $distanceFee + $weightSurcharge) * $surgeMultiplier;
 

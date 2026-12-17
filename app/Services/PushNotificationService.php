@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Delivery;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -27,32 +28,24 @@ class PushNotificationService
     }
 
     /**
-     * Envoyer une notification Push à plusieurs livreurs en ligne
+     * Prévenir les livreurs en ligne, du bon véhicule, proches du point de ramassage
      */
-    public function notifyOnlineCouriers(string $title, string $body, array $data = []): void
+    public function notifyNearbyCouriers(Delivery $delivery, string $title, string $body, array $data = []): void
     {
-        $tokens = User::where('role', 'courier')
-            ->where('is_active', true)
-            ->whereNotNull('expo_push_token')
-            ->whereHas('courierProfile', function ($query) {
-                $query->where('status', 'approved')->where('is_online', true);
-            })
-            ->pluck('expo_push_token')
-            ->toArray();
+        $tokens = app(DispatchService::class)->nearbyCourierPushTokens($delivery);
 
-        if (empty($tokens)) {
-            return;
-        }
-
-        foreach ($tokens as $token) {
-            $this->sendNotification($token, $title, $body, $data);
+        // L'API Expo accepte jusqu'à 100 destinataires par message
+        foreach (array_chunk($tokens, 100) as $chunk) {
+            $this->sendNotification($chunk, $title, $body, $data);
         }
     }
 
     /**
      * Envoi HTTP vers l'API Expo Push Notifications
+     *
+     * @param string|string[] $expoToken
      */
-    private function sendNotification(string $expoToken, string $title, string $body, array $data = []): bool
+    private function sendNotification(string|array $expoToken, string $title, string $body, array $data = []): bool
     {
         try {
             $response = Http::post('https://exp.host/--/api/v2/push/send', [

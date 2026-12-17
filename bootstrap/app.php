@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Applique le limiteur "api" (AppServiceProvider) à toutes les routes /api
+        $middleware->throttleApi();
+
         $middleware->redirectTo(
             guests: '/admin/login',
             users: '/admin/dashboard'

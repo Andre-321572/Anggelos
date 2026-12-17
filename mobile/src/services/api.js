@@ -1,24 +1,70 @@
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Configure base URL (default local Laravel API)
-const BASE_URL = 'http://localhost:8000/api/v1';
+// Adresse de l'API, fixée au moment du build (eas.json → env.EXPO_PUBLIC_API_URL).
+// Par défaut : serveur Laravel local vu depuis l'émulateur Android.
+export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000/api/v1';
+
+const TOKEN_KEY = 'anggelos_auth_token';
 
 const apiClient = axios.create({
   baseURL: BASE_URL,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   },
 });
 
+// Messages d'erreur réseau compréhensibles pour l'utilisateur
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 429) {
+      error.response.data = {
+        ...(error.response.data || {}),
+        message: 'Trop de tentatives. Patientez quelques minutes puis réessayez.',
+      };
+    } else if (!error.response) {
+      error.message = 'Connexion impossible. Vérifiez votre connexion Internet.';
+    }
+    return Promise.reject(error);
+  }
+);
+
 let authToken = null;
 
+// Le jeton est mémorisé sur le téléphone : l'utilisateur reste connecté entre deux ouvertures
 export const setAuthToken = (token) => {
   authToken = token;
   if (token) {
     apiClient.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
   } else {
     delete apiClient.defaults.headers.common['Authorization'];
+    AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+  }
+};
+
+/**
+ * Restaure la session enregistrée au démarrage. Renvoie l'utilisateur, ou null.
+ * Hors connexion, le jeton est conservé pour réessayer au prochain lancement.
+ */
+export const restoreSession = async () => {
+  const token = await AsyncStorage.getItem(TOKEN_KEY);
+  if (!token) return null;
+
+  authToken = token;
+  apiClient.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
+  try {
+    const res = await apiClient.get('/me');
+    return res.data.user;
+  } catch (err) {
+    if (err.response?.status === 401) {
+      setAuthToken(null);
+    }
+    return null;
   }
 };
 
@@ -171,6 +217,30 @@ export const courierService = {
 
   getMyDeliveries: async () => {
     const res = await apiClient.get('/courier/my-deliveries');
+    return res.data;
+  },
+
+  // Encaissement des frais à l'arrivée
+  getPaymentStatus: async (id) => {
+    const res = await apiClient.get(`/courier/deliveries/${id}/payment`);
+    return res.data;
+  },
+
+  confirmCashPayment: async (id) => {
+    const res = await apiClient.post(`/courier/deliveries/${id}/payment/cash`);
+    return res.data;
+  },
+
+  requestMobileMoneyPayment: async (id, method, phone_number) => {
+    const res = await apiClient.post(`/courier/deliveries/${id}/payment/mobile-money`, { method, phone_number });
+    return res.data;
+  },
+};
+
+// Moyens de paiement (Espèces, Mixx by Yas, Moov Money)
+export const paymentService = {
+  getMethods: async () => {
+    const res = await apiClient.get('/payment-methods');
     return res.data;
   },
 };

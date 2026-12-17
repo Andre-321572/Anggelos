@@ -1,0 +1,392 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Keyboard,
+  Alert,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import { LOME_CENTER, MAP_ORIGIN, getCurrentPosition, reverseGeocode, searchPlaces } from '../services/geo';
+
+const FIELDS = {
+  pickup: { label: 'Départ', dot: '#10b981', placeholder: 'Où le livreur récupère le colis ?' },
+  dropoff: { label: 'Arrivée', dot: '#f43f5e', placeholder: 'Où livrer le colis ?' },
+};
+
+/**
+ * Choix du point de départ et du point d'arrivée : toucher la carte, rechercher
+ * un lieu, ou utiliser la position actuelle du téléphone.
+ * pickup / dropoff : { latitude, longitude, address } ou null
+ * (resolving: true tant que l'adresse lisible est en cours de recherche).
+ */
+export default function LocationPicker({ pickup, dropoff, onChange }) {
+  const webRef = useRef(null);
+  const requestSeq = useRef({ pickup: 0, dropoff: 0 });
+  const [active, setActive] = useState('pickup');
+  const [mapReady, setMapReady] = useState(false);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [locating, setLocating] = useState(false);
+
+  const html = useMemo(() => buildMapHtml(LOME_CENTER), []);
+
+  // Le départ est pré-rempli avec la position du téléphone, comme dans une appli de VTC
+  useEffect(() => {
+    if (!pickup) {
+      locateMe('pickup', { silent: true });
+    }
+  }, []);
+
+  // Synchronise les marqueurs de la carte avec les points choisis
+  useEffect(() => {
+    if (mapReady && webRef.current) {
+      webRef.current.injectJavaScript(`window.setPoints(${JSON.stringify({ pickup, dropoff })}); true;`);
+    }
+  }, [mapReady, pickup, dropoff]);
+
+  const applyPoint = (field, point) => {
+    onChange(field, point);
+    if (field === 'pickup' && !dropoff) {
+      setActive('dropoff');
+    }
+  };
+
+  // Place le point tout de suite, puis complète l'adresse lisible
+  const placeAt = async (field, latitude, longitude) => {
+    const seq = ++requestSeq.current[field];
+    onChange(field, { latitude, longitude, address: 'Recherche de l\'adresse…', resolving: true });
+    const address = await reverseGeocode(latitude, longitude);
+    if (seq === requestSeq.current[field]) {
+      applyPoint(field, { latitude, longitude, address });
+    }
+  };
+
+  const locateMe = async (field = active, { silent = false } = {}) => {
+    const seqBefore = requestSeq.current[field];
+    setLocating(true);
+    const position = await getCurrentPosition();
+    setLocating(false);
+
+    // Pré-remplissage automatique : ne pas écraser un point choisi entre-temps
+    if (silent && requestSeq.current[field] !== seqBefore) return;
+
+    if (!position) {
+      if (!silent) {
+        Alert.alert('Position indisponible', 'Autorisez la localisation, ou touchez la carte pour placer le point.');
+      }
+      return;
+    }
+    await placeAt(field, position.latitude, position.longitude);
+  };
+
+  const handleMessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.nativeEvent.data);
+    } catch (e) {
+      return;
+    }
+
+    if (data.type === 'ready') {
+      setMapReady(true);
+    } else if (data.type === 'tap') {
+      placeAt(active, data.lat, data.lng);
+    }
+  };
+
+  const runSearch = async () => {
+    const text = query.trim();
+    if (text.length < 3) return;
+
+    Keyboard.dismiss();
+    setSearching(true);
+    try {
+      setResults(await searchPlaces(text));
+    } catch (e) {
+      Alert.alert('Recherche indisponible', 'Vérifiez votre connexion, ou touchez la carte pour placer le point.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const chooseResult = (place) => {
+    setResults(null);
+    setQuery('');
+    requestSeq.current[active] += 1; // annule une recherche d'adresse en cours pour ce point
+    applyPoint(active, { latitude: place.latitude, longitude: place.longitude, address: place.address });
+  };
+
+  const renderField = (field) => {
+    const point = field === 'pickup' ? pickup : dropoff;
+    const meta = FIELDS[field];
+    const isActive = active === field;
+
+    return (
+      <TouchableOpacity
+        key={field}
+        style={[styles.fieldRow, isActive && styles.fieldRowActive]}
+        onPress={() => setActive(field)}>
+        <View style={[styles.dot, { backgroundColor: meta.dot }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.fieldLabel}>{meta.label}</Text>
+          <Text style={[styles.fieldValue, !point && styles.fieldPlaceholder]} numberOfLines={2}>
+            {point ? point.address : meta.placeholder}
+          </Text>
+        </View>
+        {isActive && <Text style={styles.editingTag}>Modifier</Text>}
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View>
+      {renderField('pickup')}
+      {renderField('dropoff')}
+
+      {/* Recherche d'un lieu pour le point actif */}
+      <View style={styles.searchRow}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder={`Rechercher le lieu d'${FIELDS[active].label.toLowerCase()} (quartier, marché…)`}
+          placeholderTextColor="#64748b"
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={runSearch}
+          returnKeyType="search"
+        />
+        <TouchableOpacity style={styles.searchBtn} onPress={runSearch} disabled={searching}>
+          {searching ? <ActivityIndicator color="#0f172a" size="small" /> : <Text style={styles.searchBtnText}>🔍</Text>}
+        </TouchableOpacity>
+      </View>
+
+      {results && (
+        <View style={styles.results}>
+          {results.length === 0 ? (
+            <Text style={styles.noResult}>Aucun lieu trouvé. Touchez la carte pour placer le point.</Text>
+          ) : (
+            results.map((place, index) => (
+              <TouchableOpacity key={`${place.latitude}-${index}`} style={styles.resultItem} onPress={() => chooseResult(place)}>
+                <Text style={styles.resultTitle}>{place.address}</Text>
+                <Text style={styles.resultDetails} numberOfLines={1}>{place.details}</Text>
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
+      )}
+
+      {/* Carte : toucher pour placer le point actif */}
+      <View style={styles.mapBox}>
+        <WebView
+          ref={webRef}
+          originWhitelist={['*']}
+          source={{ html, baseUrl: MAP_ORIGIN }}
+          onMessage={handleMessage}
+          nestedScrollEnabled
+          style={styles.map}
+        />
+        <TouchableOpacity style={styles.locateBtn} onPress={() => locateMe(active)} disabled={locating}>
+          {locating ? <ActivityIndicator color="#0052cc" size="small" /> : <Text style={styles.locateText}>📍 Ma position</Text>}
+        </TouchableOpacity>
+      </View>
+      <Text style={styles.mapHint}>
+        Touchez la carte pour placer le point d'{FIELDS[active].label.toLowerCase()}.
+      </Text>
+    </View>
+  );
+}
+
+function buildMapHtml(center) {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>html, body, #map { height: 100%; margin: 0; padding: 0; background: #e2e8f0; }</style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var map = L.map('map', { zoomControl: false }).setView([${center.latitude}, ${center.longitude}], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    var markers = { pickup: null, dropoff: null };
+    var colors = { pickup: '#10b981', dropoff: '#f43f5e' };
+    var line = null;
+
+    function send(message) {
+      window.ReactNativeWebView.postMessage(JSON.stringify(message));
+    }
+
+    map.on('click', function (e) {
+      send({ type: 'tap', lat: e.latlng.lat, lng: e.latlng.lng });
+    });
+
+    window.setPoints = function (points) {
+      ['pickup', 'dropoff'].forEach(function (key) {
+        if (markers[key]) { map.removeLayer(markers[key]); markers[key] = null; }
+        var p = points[key];
+        if (p) {
+          markers[key] = L.circleMarker([p.latitude, p.longitude], {
+            radius: 11, color: '#ffffff', weight: 3, fillColor: colors[key], fillOpacity: 1
+          }).addTo(map);
+        }
+      });
+
+      if (line) { map.removeLayer(line); line = null; }
+
+      if (points.pickup && points.dropoff) {
+        line = L.polyline([
+          [points.pickup.latitude, points.pickup.longitude],
+          [points.dropoff.latitude, points.dropoff.longitude]
+        ], { color: '#0052cc', weight: 3, dashArray: '6 8' }).addTo(map);
+        map.fitBounds(line.getBounds(), { padding: [40, 40], maxZoom: 16 });
+      } else if (points.pickup || points.dropoff) {
+        var q = points.pickup || points.dropoff;
+        map.setView([q.latitude, q.longitude], Math.max(map.getZoom(), 15));
+      }
+    };
+
+    send({ type: 'ready' });
+  </script>
+</body>
+</html>`;
+}
+
+const styles = StyleSheet.create({
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#334155',
+    padding: 12,
+    marginBottom: 8,
+  },
+  fieldRowActive: {
+    borderColor: '#10b981',
+  },
+  dot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  fieldLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  fieldValue: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  fieldPlaceholder: {
+    color: '#64748b',
+    fontWeight: '400',
+  },
+  editingTag: {
+    color: '#10b981',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  searchInput: {
+    flex: 1,
+    backgroundColor: '#0f172a',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: '#ffffff',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  searchBtn: {
+    width: 46,
+    borderRadius: 10,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchBtnText: {
+    fontSize: 18,
+  },
+  results: {
+    backgroundColor: '#0f172a',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+    marginTop: 6,
+  },
+  resultItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
+  },
+  resultTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  resultDetails: {
+    color: '#64748b',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  noResult: {
+    color: '#94a3b8',
+    fontSize: 12,
+    padding: 12,
+  },
+  mapBox: {
+    height: 260,
+    borderRadius: 14,
+    overflow: 'hidden',
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  map: {
+    flex: 1,
+  },
+  locateBtn: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    elevation: 3,
+  },
+  locateText: {
+    color: '#0052cc',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  mapHint: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+});

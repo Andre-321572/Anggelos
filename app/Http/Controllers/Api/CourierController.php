@@ -3,12 +3,24 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourierProfile;
 use App\Models\Delivery;
 use App\Models\DeliveryLog;
+use App\Services\DispatchService;
+use App\Services\Payments\PaymentException;
+use App\Services\Payments\PaymentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class CourierController extends Controller
 {
+    /**
+     * Statuts d'une course assignée encore en cours. Une course "delivered" ou
+     * "cancelled" est clôturée : son statut ne peut plus changer.
+     */
+    private const OPEN_STATUSES = ['accepted', 'picked_up', 'in_transit'];
+
     /**
      * Basculer le statut en ligne / hors ligne
      */
@@ -66,9 +78,10 @@ class CourierController extends Controller
     }
 
     /**
-     * Lister les courses disponibles en attente
+     * Courses en attente proches du livreur : même type de véhicule, ramassage
+     * dans le rayon autour de sa position. Le contact du destinataire est masqué.
      */
-    public function availableOrders(Request $request)
+    public function availableOrders(Request $request, DispatchService $dispatch)
     {
         $user = $request->user();
 
@@ -76,14 +89,29 @@ class CourierController extends Controller
             return response()->json(['message' => 'Compte livreur non validé.'], 403);
         }
 
-        $deliveries = Delivery::where('status', 'pending')
-            ->whereNull('courier_id')
-            ->with('client:id,name,phone')
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $profile = $user->courierProfile;
+
+        if (!$profile->is_online) {
+            return response()->json([
+                'deliveries' => [],
+                'message' => 'Passez en ligne pour voir les courses proches de vous.',
+            ]);
+        }
+
+        if (!$dispatch->hasFreshLocation($profile)) {
+            return response()->json([
+                'deliveries' => [],
+                'location_required' => true,
+                'message' => 'Activez votre localisation pour voir les courses proches de vous.',
+            ]);
+        }
+
+        $deliveries = $dispatch->availableFor($profile)
+            ->each(fn (Delivery $delivery) => $delivery->hideRecipientContactUntilPickup());
 
         return response()->json([
             'deliveries' => $deliveries,
+            'radius_km' => $dispatch->radiusKm(),
         ]);
     }
 
@@ -104,13 +132,21 @@ class CourierController extends Controller
             return response()->json(['message' => 'Livraison non trouvée.'], 404);
         }
 
-        if ($delivery->status !== 'pending' || $delivery->courier_id !== null) {
+        if ($delivery->vehicle_type !== $user->courierProfile->vehicle_type) {
+            return response()->json(['message' => 'Cette course demande un autre type de véhicule.'], 403);
+        }
+
+        // Attribution atomique : si deux livreurs acceptent en même temps, un seul l'obtient
+        $assigned = Delivery::whereKey($delivery->id)
+            ->where('status', 'pending')
+            ->whereNull('courier_id')
+            ->update(['courier_id' => $user->id, 'status' => 'accepted']);
+
+        if ($assigned === 0) {
             return response()->json(['message' => 'Cette livraison a déjà été prise par un autre livreur.'], 400);
         }
 
-        $delivery->courier_id = $user->id;
-        $delivery->status = 'accepted';
-        $delivery->save();
+        $delivery->refresh();
 
         DeliveryLog::create([
             'delivery_id' => $delivery->id,
@@ -141,17 +177,22 @@ class CourierController extends Controller
 
         return response()->json([
             'message' => 'Livraison acceptée avec succès',
-            'delivery' => $delivery->load(['client', 'courier']),
+            'delivery' => $delivery->load(['client:id,name,phone', 'courier'])->hideRecipientContactUntilPickup(),
         ]);
     }
 
     /**
-     * Mettre à jour l'étape de livraison (picked_up, in_transit, delivered, cancelled)
+     * Mettre à jour l'étape de livraison (picked_up, in_transit, cancelled).
+     * Le passage à "delivered" se fait uniquement via completeDeliveryWithOtp.
      */
     public function updateDeliveryStatus($id, Request $request)
     {
+        if ($request->input('status') === 'delivered') {
+            return response()->json(['message' => 'La livraison doit être validée avec le code OTP du destinataire.'], 422);
+        }
+
         $request->validate([
-            'status' => 'required|string|in:picked_up,in_transit,delivered,cancelled',
+            'status' => 'required|string|in:picked_up,in_transit,cancelled',
             'note' => 'nullable|string',
         ]);
 
@@ -162,15 +203,23 @@ class CourierController extends Controller
             return response()->json(['message' => 'Livraison non trouvée ou non assignée à votre compte.'], 404);
         }
 
-        $delivery->status = $request->status;
+        $changes = ['status' => $request->status];
 
         if ($request->status === 'picked_up') {
-            $delivery->pickup_at = now();
-        } elseif ($request->status === 'delivered') {
-            $delivery->delivered_at = now();
+            $changes['pickup_at'] = now();
         }
 
-        $delivery->save();
+        // Mise à jour conditionnelle et atomique : une course clôturée (livrée ou
+        // annulée) ne peut pas être rouverte, même par des requêtes simultanées.
+        $updated = Delivery::whereKey($delivery->id)
+            ->whereIn('status', self::OPEN_STATUSES)
+            ->update($changes);
+
+        if ($updated === 0) {
+            return response()->json(['message' => 'Cette livraison est déjà clôturée et ne peut plus changer de statut.'], 409);
+        }
+
+        $delivery->refresh();
 
         $lat = $user->courierProfile ? $user->courierProfile->current_latitude : null;
         $lng = $user->courierProfile ? $user->courierProfile->current_longitude : null;
@@ -194,13 +243,11 @@ class CourierController extends Controller
             $statusTitles = [
                 'picked_up' => '📦 Colis Récupéré !',
                 'in_transit' => '🚚 Colis en Route !',
-                'delivered' => '🎉 Colis Livré !',
                 'cancelled' => '⚠️ Course Annulée',
             ];
             $statusMsgs = [
                 'picked_up' => "Le livreur {$user->name} a récupéré votre colis.",
                 'in_transit' => "Votre livreur est en chemin vers l'adresse de destination.",
-                'delivered' => "Votre colis a été remis à {$delivery->recipient_name}. Merci d'utiliser Anggelos !",
                 'cancelled' => "La course a été annulée.",
             ];
 
@@ -215,7 +262,7 @@ class CourierController extends Controller
 
         return response()->json([
             'message' => 'Statut mis à jour avec succès',
-            'delivery' => $delivery,
+            'delivery' => $delivery->hideRecipientContactUntilPickup(),
         ]);
     }
 
@@ -239,45 +286,80 @@ class CourierController extends Controller
             return response()->json(['message' => 'Livraison non trouvée ou non assignée à votre compte.'], 404);
         }
 
-        if ($delivery->otp_code && trim($delivery->otp_code) !== trim($request->otp_code)) {
+        if (!in_array($delivery->status, self::OPEN_STATUSES, true)) {
+            return response()->json(['message' => 'Cette livraison est déjà clôturée.'], 409);
+        }
+
+        // Les frais doivent être encaissés à l'arrivée (espèces ou Mobile Money) avant la remise.
+        // Les commandes de l'API marchand (sans moyen de paiement) sont facturées au marchand.
+        if ($delivery->payment_method !== null && $delivery->payment_status !== 'paid') {
+            return response()->json(['message' => 'Encaissez d\'abord les frais de livraison (espèces ou Mobile Money) avant de valider la remise.'], 422);
+        }
+
+        // Comparaison stricte et à temps constant : une course sans OTP ne peut pas être validée ici
+        if (!$delivery->otp_code || !hash_equals(trim((string) $delivery->otp_code), trim($request->otp_code))) {
             return response()->json(['message' => 'Code OTP incorrect. Veuillez demander le code secret à 4 chiffres au destinataire.'], 422);
         }
 
-        // Upload de la photo de preuve de livraison (POD)
-        if ($request->hasFile('pod_photo')) {
-            $delivery->pod_photo_path = $request->file('pod_photo')->store('kyc/pod', 'public');
-        }
-
-        // Upload de la signature numérique du destinataire (POD)
-        if ($request->hasFile('recipient_signature')) {
-            $delivery->recipient_signature_path = $request->file('recipient_signature')->store('kyc/signatures', 'public');
-        }
+        // Upload de la photo de preuve de livraison (POD) et de la signature du destinataire
+        $podPhotoPath = $request->hasFile('pod_photo')
+            ? $request->file('pod_photo')->store('kyc/pod', 'public')
+            : null;
+        $signaturePath = $request->hasFile('recipient_signature')
+            ? $request->file('recipient_signature')->store('kyc/signatures', 'public')
+            : null;
 
         // Gestion du Cash-on-Delivery (Collecte d'espèces)
-        if ($delivery->cod_amount > 0 && $request->boolean('cod_collected')) {
-            $delivery->cod_collected = true;
-            if ($user->courierProfile) {
-                $user->courierProfile->cash_on_hand += $delivery->cod_amount;
-                $user->courierProfile->save();
-            }
-        }
+        $codCollected = $delivery->cod_amount > 0 && $request->boolean('cod_collected');
 
         // Calcul des commissions (85% livreur, 15% plateforme)
         $courierEarnings = round($delivery->delivery_fee * 0.85);
         $platformFee = round($delivery->delivery_fee * 0.15);
 
-        $delivery->status = 'delivered';
-        $delivery->delivered_at = now();
-        $delivery->courier_earnings = $courierEarnings;
-        $delivery->platform_fee = $platformFee;
-        $delivery->save();
+        // Clôture atomique : seule la requête qui fait réellement passer la course
+        // d'un statut ouvert à "delivered" crédite le livreur (pas de double crédit
+        // en cas de rejeu ou de requêtes simultanées).
+        $closed = DB::transaction(function () use ($delivery, $user, $podPhotoPath, $signaturePath, $codCollected, $courierEarnings, $platformFee) {
+            $changes = [
+                'status' => 'delivered',
+                'delivered_at' => now(),
+                'courier_earnings' => $courierEarnings,
+                'platform_fee' => $platformFee,
+            ];
+            if ($podPhotoPath) {
+                $changes['pod_photo_path'] = $podPhotoPath;
+            }
+            if ($signaturePath) {
+                $changes['recipient_signature_path'] = $signaturePath;
+            }
+            if ($codCollected) {
+                $changes['cod_collected'] = true;
+            }
 
-        // Créditer le solde du livreur
-        $profile = $user->courierProfile;
-        if ($profile) {
-            $profile->balance += $courierEarnings;
-            $profile->save();
+            $updated = Delivery::whereKey($delivery->id)
+                ->whereIn('status', self::OPEN_STATUSES)
+                ->update($changes);
+
+            if ($updated === 0) {
+                return false;
+            }
+
+            // Incréments SQL atomiques du solde et des espèces détenues
+            CourierProfile::where('user_id', $user->id)->increment('balance', $courierEarnings);
+            if ($codCollected) {
+                CourierProfile::where('user_id', $user->id)->increment('cash_on_hand', $delivery->cod_amount);
+            }
+
+            return true;
+        });
+
+        if (!$closed) {
+            Storage::disk('public')->delete(array_filter([$podPhotoPath, $signaturePath]));
+            return response()->json(['message' => 'Cette livraison est déjà clôturée.'], 409);
         }
+
+        $delivery->refresh();
+        $profile = $user->courierProfile()->first();
 
         $lat = $profile ? $profile->current_latitude : null;
         $lng = $profile ? $profile->current_longitude : null;
@@ -353,7 +435,7 @@ class CourierController extends Controller
     public function updateWalletSettings(Request $request)
     {
         $validated = $request->validate([
-            'mobile_money_provider' => 'required|string|in:T-Money,Flooz,Orange Money,Wave',
+            'mobile_money_provider' => 'required|string|in:Mixx by Yas,Moov Money',
             'mobile_money_number' => 'required|string|max:30',
         ]);
 
@@ -422,10 +504,110 @@ class CourierController extends Controller
         $deliveries = Delivery::where('courier_id', $user->id)
             ->with(['client:id,name,phone', 'logs'])
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->each(fn (Delivery $delivery) => $delivery->hideRecipientContactUntilPickup());
 
         return response()->json([
             'deliveries' => $deliveries,
         ]);
+    }
+
+    /**
+     * Encaissement à l'arrivée : le livreur déclare avoir reçu les frais en espèces.
+     */
+    public function confirmCashPayment($id, Request $request, PaymentService $payments)
+    {
+        $delivery = $this->deliveryAtDestination($id, $request);
+
+        if (!$delivery) {
+            return response()->json(['message' => 'Livraison introuvable ou colis pas encore récupéré.'], 404);
+        }
+
+        try {
+            $payments->confirmCash($delivery);
+        } catch (PaymentException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json([
+            'message' => 'Paiement en espèces enregistré.',
+            'payment' => $this->paymentState($delivery),
+        ]);
+    }
+
+    /**
+     * Encaissement à l'arrivée : demande de paiement Mobile Money envoyée sur le
+     * téléphone du payeur (par défaut le destinataire), à valider avec son code secret.
+     */
+    public function requestMobileMoneyPayment($id, Request $request, PaymentService $payments)
+    {
+        $validated = $request->validate([
+            'method' => 'required|string|in:mixx,moov',
+            'phone_number' => 'required|string|max:30',
+        ]);
+
+        $phone = PaymentService::normalizeTogoPhone($validated['phone_number']);
+        if (!$phone) {
+            return response()->json(['message' => 'Numéro invalide : saisissez un numéro togolais à 8 chiffres.'], 422);
+        }
+
+        $delivery = $this->deliveryAtDestination($id, $request);
+
+        if (!$delivery) {
+            return response()->json(['message' => 'Livraison introuvable ou colis pas encore récupéré.'], 404);
+        }
+
+        try {
+            $payments->requestMobileMoney($delivery, $validated['method'], $phone);
+        } catch (PaymentException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json([
+            'message' => 'Demande envoyée. Le payeur doit valider le paiement sur son téléphone.',
+            'payment' => $this->paymentState($delivery),
+        ], 201);
+    }
+
+    /**
+     * État du paiement d'une course (revérifié auprès de l'agrégateur si en attente).
+     */
+    public function paymentStatus($id, Request $request, PaymentService $payments)
+    {
+        $delivery = Delivery::where('id', $id)->where('courier_id', $request->user()->id)->first();
+
+        if (!$delivery) {
+            return response()->json(['message' => 'Livraison non trouvée ou non assignée à votre compte.'], 404);
+        }
+
+        $payments->syncPendingPayments($delivery);
+
+        return response()->json([
+            'payment' => $this->paymentState($delivery),
+        ]);
+    }
+
+    /**
+     * Course du livreur dont le colis a été récupéré (encaissement possible).
+     */
+    private function deliveryAtDestination($id, Request $request): ?Delivery
+    {
+        return Delivery::where('id', $id)
+            ->where('courier_id', $request->user()->id)
+            ->whereIn('status', ['picked_up', 'in_transit'])
+            ->first();
+    }
+
+    private function paymentState(Delivery $delivery): array
+    {
+        $delivery->refresh();
+
+        return [
+            'payment_method' => $delivery->payment_method,
+            'payment_status' => $delivery->payment_status,
+            'paid_at' => $delivery->paid_at?->toIso8601String(),
+            'amount' => $delivery->delivery_fee,
+            'latest_attempt' => $delivery->payments()->latest('id')->first(),
+        ];
     }
 }

@@ -99,123 +99,137 @@ class DatabaseSeeder extends Seeder
         );
 
         // 5. Sample Deliveries
-        $del1 = Delivery::create([
-            'tracking_code' => 'ANG-X781-402',
-            'client_id' => $client->id,
-            'courier_id' => $courierApproved->id,
-            'pickup_address' => 'Grand Marché de Lomé, BP 102',
-            'pickup_latitude' => 6.1264,
-            'pickup_longitude' => 1.2163,
-            'dropoff_address' => 'Quartier Lébéné, Rue des Palmiers',
-            'dropoff_latitude' => 6.1550,
-            'dropoff_longitude' => 1.2290,
-            'recipient_name' => 'Ablavi Johnson',
-            'recipient_phone' => '+22899887766',
-            'parcel_description' => 'Carton d\'échantillons de jus de fruits',
-            'parcel_weight_kg' => 3.5,
-            'delivery_fee' => 3000.00,
-            'status' => 'in_transit',
-            'pickup_at' => now()->subMinutes(20),
-        ]);
+        $del1 = Delivery::updateOrCreate(
+            ['tracking_code' => 'ANG-X781-402'],
+            [
+                'client_id' => $client->id,
+                'courier_id' => $courierApproved->id,
+                'pickup_address' => 'Grand Marché de Lomé, BP 102',
+                'pickup_latitude' => 6.1264,
+                'pickup_longitude' => 1.2163,
+                'dropoff_address' => 'Quartier Lébéné, Rue des Palmiers',
+                'dropoff_latitude' => 6.1550,
+                'dropoff_longitude' => 1.2290,
+                'recipient_name' => 'Ablavi Johnson',
+                'recipient_phone' => '+22899887766',
+                'parcel_description' => 'Carton d\'échantillons de jus de fruits',
+                'parcel_weight_kg' => 3.5,
+                'delivery_fee' => 3000.00,
+                'status' => 'in_transit',
+                'pickup_at' => now()->subMinutes(20),
+            ]
+        );
 
-        DeliveryLog::create([
-            'delivery_id' => $del1->id,
-            'status' => 'in_transit',
-            'note' => 'Colis récupéré et en route vers Lébéné',
-            'latitude' => 6.1375,
-            'longitude' => 1.2125,
-        ]);
+        DeliveryLog::firstOrCreate(
+            ['delivery_id' => $del1->id, 'status' => 'in_transit'],
+            [
+                'note' => 'Colis récupéré et en route vers Lébéné',
+                'latitude' => 6.1375,
+                'longitude' => 1.2125,
+            ]
+        );
 
-        $del2 = Delivery::create([
-            'tracking_code' => 'ANG-M902-115',
-            'client_id' => $client->id,
-            'courier_id' => null,
-            'pickup_address' => 'Zone Industrielle Akodésséwa',
-            'pickup_latitude' => 6.1410,
-            'pickup_longitude' => 1.2650,
-            'dropoff_address' => 'Hôtel 2 Février, Lomé',
-            'dropoff_latitude' => 6.1310,
-            'dropoff_longitude' => 1.2150,
-            'recipient_name' => 'Monsieur le Directeur Marketing',
-            'recipient_phone' => '+22890112233',
-            'parcel_description' => 'Documents administratifs confidentiels',
-            'parcel_weight_kg' => 0.5,
-            'delivery_fee' => 2000.00,
-            'status' => 'pending',
-        ]);
+        $del2 = Delivery::updateOrCreate(
+            ['tracking_code' => 'ANG-M902-115'],
+            [
+                'client_id' => $client->id,
+                'courier_id' => null,
+                'pickup_address' => 'Zone Industrielle Akodésséwa',
+                'pickup_latitude' => 6.1410,
+                'pickup_longitude' => 1.2650,
+                'dropoff_address' => 'Hôtel 2 Février, Lomé',
+                'dropoff_latitude' => 6.1310,
+                'dropoff_longitude' => 1.2150,
+                'recipient_name' => 'Monsieur le Directeur Marketing',
+                'recipient_phone' => '+22890112233',
+                'parcel_description' => 'Documents administratifs confidentiels',
+                'parcel_weight_kg' => 0.5,
+                'delivery_fee' => 2000.00,
+                'status' => 'pending',
+            ]
+        );
 
-        DeliveryLog::create([
-            'delivery_id' => $del2->id,
-            'status' => 'pending',
-            'note' => 'Livraison enregistrée. En attente de livreur.',
-            'latitude' => 6.1410,
-            'longitude' => 1.2650,
-        ]);
+        DeliveryLog::firstOrCreate(
+            ['delivery_id' => $del2->id, 'status' => 'pending'],
+            [
+                'note' => 'Livraison enregistrée. En attente de livreur.',
+                'latitude' => 6.1410,
+                'longitude' => 1.2650,
+            ]
+        );
 
         // 6. Delivered Delivery with POD, COD & 5-Star Rating
-        $del3 = Delivery::create([
-            'tracking_code' => 'ANG-POD-889',
-            'client_id' => $client->id,
-            'courier_id' => $courierApproved->id,
-            'pickup_address' => 'Supermarché Champion, Boulevard du 13 Janvier',
-            'pickup_latitude' => 6.1300,
-            'pickup_longitude' => 1.2180,
-            'dropoff_address' => 'Résidence La Pampa, Tokoin Hôpital',
-            'dropoff_latitude' => 6.1450,
-            'dropoff_longitude' => 1.2100,
-            'recipient_name' => 'Elom Lawson',
-            'recipient_phone' => '+22898765432',
-            'parcel_description' => 'Électronique & Accessoires',
-            'parcel_weight_kg' => 2.0,
-            'delivery_fee' => 2500.00,
-            'cod_amount' => 15000.00,
-            'cod_collected' => true,
-            'pod_photo_path' => 'kyc/id_cards/sample_cni_recto.jpg',
-            'recipient_signature_path' => 'kyc/id_cards/sample_cni_verso.jpg',
-            'rating' => 5,
-            'review_comment' => 'Excellente livraison, colis reçu en parfait état avec signature !',
-            'status' => 'delivered',
-            'pickup_at' => now()->subHours(2),
-            'delivered_at' => now()->subHour(),
-        ]);
+        $del3 = Delivery::updateOrCreate(
+            ['tracking_code' => 'ANG-POD-889'],
+            [
+                'client_id' => $client->id,
+                'courier_id' => $courierApproved->id,
+                'pickup_address' => 'Supermarché Champion, Boulevard du 13 Janvier',
+                'pickup_latitude' => 6.1300,
+                'pickup_longitude' => 1.2180,
+                'dropoff_address' => 'Résidence La Pampa, Tokoin Hôpital',
+                'dropoff_latitude' => 6.1450,
+                'dropoff_longitude' => 1.2100,
+                'recipient_name' => 'Elom Lawson',
+                'recipient_phone' => '+22898765432',
+                'parcel_description' => 'Électronique & Accessoires',
+                'parcel_weight_kg' => 2.0,
+                'delivery_fee' => 2500.00,
+                'cod_amount' => 15000.00,
+                'cod_collected' => true,
+                'pod_photo_path' => 'kyc/id_cards/sample_cni_recto.jpg',
+                'recipient_signature_path' => 'kyc/id_cards/sample_cni_verso.jpg',
+                'rating' => 5,
+                'review_comment' => 'Excellente livraison, colis reçu en parfait état avec signature !',
+                'status' => 'delivered',
+                'pickup_at' => now()->subHours(2),
+                'delivered_at' => now()->subHour(),
+            ]
+        );
 
-        DeliveryLog::create([
-            'delivery_id' => $del3->id,
-            'status' => 'delivered',
-            'note' => 'Colis remis en main propre contre signature et encaissement COD de 15000 FCFA',
-            'latitude' => 6.1450,
-            'longitude' => 1.2100,
-        ]);
+        DeliveryLog::firstOrCreate(
+            ['delivery_id' => $del3->id, 'status' => 'delivered'],
+            [
+                'note' => 'Colis remis en main propre contre signature et encaissement COD de 15000 FCFA',
+                'latitude' => 6.1450,
+                'longitude' => 1.2100,
+            ]
+        );
 
         // 7. Sample Logistics Agencies
-        $agency = \App\Models\Agency::create([
-            'name' => 'Lomé Flash Logistics Sarl',
-            'email' => 'contact@lomeflash.tg',
-            'phone' => '+22890554433',
-            'address' => 'Boulevard du 13 Janvier, Lomé',
-            'commission_rate' => 10.00,
-        ]);
+        $agency = \App\Models\Agency::updateOrCreate(
+            ['email' => 'contact@lomeflash.tg'],
+            [
+                'name' => 'Lomé Flash Logistics Sarl',
+                'phone' => '+22890554433',
+                'address' => 'Boulevard du 13 Janvier, Lomé',
+                'commission_rate' => 10.00,
+            ]
+        );
 
         $courierApproved->courierProfile->agency_id = $agency->id;
         $courierApproved->courierProfile->save();
 
         // 8. Sample Merchant API Key
-        \App\Models\MerchantApiKey::create([
-            'user_id' => $client->id,
-            'name' => 'Boutique E-Commerce Lomé',
-            'api_key' => 'ang_live_demo_merchant_token_2026',
-            'webhook_url' => 'https://example.com/api/anggelos-webhook',
-            'webhook_secret' => 'whsec_demo_secret_key_12345',
-            'is_active' => true,
-        ]);
+        \App\Models\MerchantApiKey::updateOrCreate(
+            ['api_key' => 'ang_live_demo_merchant_token_2026'],
+            [
+                'user_id' => $client->id,
+                'name' => 'Boutique E-Commerce Lomé',
+                'webhook_url' => 'https://example.com/api/anggelos-webhook',
+                'webhook_secret' => 'whsec_demo_secret_key_12345',
+                'is_active' => true,
+            ]
+        );
 
         // 9. Sample Dispute
-        \App\Models\Dispute::create([
-            'delivery_id' => $del1->id,
-            'user_id' => $client->id,
-            'issue_type' => 'Retard d\'acheminement',
-            'description' => 'Le colis en transit a pris plus de 45 minutes pour parcourir la distance.',
-            'status' => 'open',
-        ]);
+        \App\Models\Dispute::firstOrCreate(
+            ['delivery_id' => $del1->id, 'issue_type' => 'Retard d\'acheminement'],
+            [
+                'user_id' => $client->id,
+                'description' => 'Le colis en transit a pris plus de 45 minutes pour parcourir la distance.',
+                'status' => 'open',
+            ]
+        );
     }
 }
