@@ -7,7 +7,7 @@
     <meta name="description" content="Envoyez vos colis partout à Lomé : choisissez moto, voiture ou van, indiquez le départ et l'arrivée, un livreur vérifié proche de vous s'en charge. Paiement en espèces, Mixx by Yas ou Moov Money.">
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
 
-    <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}?v=6.5.1">
     @include('partials.app-css')
 </head>
 <body class="font-sans bg-white text-slate-700 antialiased">

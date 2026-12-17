@@ -7,9 +7,9 @@
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
     
     <!-- Icônes, carte et styles servis depuis public/ (aucun CDN) -->
-    <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
-    <script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}?v=6.5.1">
+    <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}?v=1.9.4">
+    <script src="{{ asset('vendor/leaflet/leaflet.js') }}?v=1.9.4"></script>
     @include('partials.app-css')
 
     <style>
