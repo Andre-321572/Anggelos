@@ -10,8 +10,11 @@ import ClientTrackingScreen from './src/screens/ClientTrackingScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import { authService, restoreSession, setAuthToken } from './src/services/api';
 import { useCourierLocationSharing } from './src/services/courierLocation';
+import { useAutoUpdate } from './src/services/autoUpdate';
 
 export default function App() {
+  useAutoUpdate();
+
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedDeliveryId, setSelectedDeliveryId] = useState(null);
   const [showProfile, setShowProfile] = useState(false);

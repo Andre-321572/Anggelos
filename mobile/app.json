@@ -3,6 +3,14 @@
     "name": "Anggelos",
     "slug": "anggelos-mobile",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1c719bcc-d8b3-4381-8178-939d646b91aa",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "owner": "mawussia",

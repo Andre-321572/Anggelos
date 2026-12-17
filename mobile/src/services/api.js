@@ -1,9 +1,15 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Adresse de l'API, fixée au moment du build (eas.json → env.EXPO_PUBLIC_API_URL).
-// Par défaut : serveur Laravel local vu depuis l'émulateur Android.
-export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000/api/v1';
+// Adresse de l'API. Les builds EAS la reçoivent par eas.json (env.EXPO_PUBLIC_API_URL),
+// mais `eas update` ne lit pas ces variables : hors développement, on retombe donc
+// sur le serveur de production, jamais sur l'adresse locale.
+const PRODUCTION_API_URL = 'https://livreurs.digitalforges.org/api/v1';
+// Serveur Laravel local vu depuis l'émulateur Android (expo start).
+const LOCAL_API_URL = 'http://10.0.2.2:8000/api/v1';
+
+export const BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? LOCAL_API_URL : PRODUCTION_API_URL);
 
 const TOKEN_KEY = 'anggelos_auth_token';
 

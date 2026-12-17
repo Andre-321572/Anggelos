@@ -25,6 +25,11 @@ yarn-error.log
 database/*.sqlite
 mobile/node_modules
 mobile/.expo
+mobile/dist
+
+# Dossiers natifs régénérés par EAS à chaque build (expo prebuild), à partir de app.json
+/mobile/android
+/mobile/ios
 
 
 # APK Android (déposé par FTP sur le serveur, trop lourd pour Git)
