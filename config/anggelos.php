@@ -17,4 +17,11 @@ return [
     'dispatch_radius_km' => (float) env('ANGGELOS_DISPATCH_RADIUS_KM', 5),
     'location_max_age_minutes' => 10,
 
+    /*
+    | Clé secrète (32 caractères minimum) permettant au déploiement GitHub de
+    | lancer les migrations sur le serveur sans accès SSH. Vide = désactivé.
+    | La même valeur va dans le secret GitHub DEPLOY_TOKEN.
+    */
+    'deploy_token' => env('ANGGELOS_DEPLOY_TOKEN'),
+
 ];

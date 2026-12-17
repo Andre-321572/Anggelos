@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ClientDeliveryController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\MerchantApiController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\DeployController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -78,3 +79,6 @@ Route::prefix('v1')->group(function () {
         Route::get('/deliveries/{trackingCode}', [MerchantApiController::class, 'getDeliveryStatusFromApi']);
     });
 });
+
+// Fin de déploiement (GitHub Actions) : migrations, protégé par ANGGELOS_DEPLOY_TOKEN
+Route::post('/deploy/migrate', [DeployController::class, 'migrate'])->middleware('throttle:6,1');

@@ -7,29 +7,8 @@
     <meta name="description" content="Envoyez vos colis partout à Lomé : choisissez moto, voiture ou van, indiquez le départ et l'arrivée, un livreur vérifié proche de vous s'en charge. Paiement en espèces, Mixx by Yas ou Moov Money.">
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        anggelos: {
-                            blue: '#0052cc',
-                            sky: '#00a3ff',
-                            darkBlue: '#003399',
-                            ink: '#0b1b3f',
-                        }
-                    },
-                    fontFamily: { sans: ['Inter', 'sans-serif'] },
-                }
-            }
-        }
-    </script>
+    <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
+    @include('partials.app-css')
 </head>
 <body class="font-sans bg-white text-slate-700 antialiased">
 

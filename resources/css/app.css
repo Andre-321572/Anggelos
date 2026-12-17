@@ -1,12 +1,17 @@
-@import 'tailwindcss';
+/*
+ * Feuille de style du site (accueil + admin).
+ * Source compilée vers public/css/app.css : après avoir modifié une vue Blade,
+ * lancer `npm run css:build` (ou `npm run css:watch` pendant le développement).
+ */
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-@source "../**/*.blade.php";
-@source "../**/*.js";
-@source "../**/*.vue";
-
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
 }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

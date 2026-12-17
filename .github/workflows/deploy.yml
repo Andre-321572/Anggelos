@@ -8,6 +8,8 @@ jobs:
   web-deploy:
     name: FTP Deployment
     runs-on: ubuntu-latest
+    env:
+      SITE_URL: https://livreurs.digitalforges.org
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -21,6 +23,17 @@ jobs:
 
       - name: Install Vendor Dependencies
         run: composer install --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev --optimize-autoloader
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Build CSS (Tailwind, sans CDN)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run css:build
 
       - name: Clear Cache Files
         run: |
@@ -46,3 +59,30 @@ jobs:
             - 'README.md'
             - 'tests/**'
             - 'storage/*.sqlite'
+            # Base de production (SQLite sur le serveur) et APK déposée à la main : jamais touchées
+            - '**/*.sqlite'
+            - 'public/downloads/*.apk'
+
+      # Migrations sans SSH : adresse protégée par ANGGELOS_DEPLOY_TOKEN (.env du serveur),
+      # la même valeur étant enregistrée dans le secret GitHub DEPLOY_TOKEN.
+      - name: Run Database Migrations
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "::warning::Secret DEPLOY_TOKEN absent : lancez 'php artisan migrate --force' sur le serveur."
+            exit 0
+          fi
+          curl -sS --fail-with-body --max-time 300 -X POST \
+            -H "Accept: application/json" \
+            -H "Authorization: Bearer $DEPLOY_TOKEN" \
+            "$SITE_URL/api/deploy/migrate"
+
+      - name: Check Live Site
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$SITE_URL/")
+          echo "Page d'accueil : HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::La page d'accueil ne répond pas 200 : vérifiez les fichiers envoyés et le .env du serveur."
+            exit 1
+          fi

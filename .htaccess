@@ -1,21 +1,16 @@
-# Protection du serveur quand la racine du projet est aussi celle du site.
-# Tout est servi depuis public/ ; .env, le code et les journaux restent inaccessibles.
-# Si le domaine pointe déjà sur public/, ce fichier n'est simplement pas utilisé.
+# Protection du dossier du projet quand il est aussi accessible depuis le web
+# (par exemple via le domaine principal). Le site doit être servi depuis public/ ;
+# ici, tout le reste (.env, base SQLite, journaux, code) est inaccessible.
+# Quand le domaine pointe déjà sur public/, ces règles ne s'appliquent pas.
 
 Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Transmettre le jeton de connexion de l'application mobile
-    RewriteCond %{HTTP:Authorization} .
-    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    # Fichiers sensibles : toujours refusés
+    RewriteRule (^|/)(\.env.*|\.ftp-deploy-sync-state\.json|artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|[^/]*\.(log|sqlite3?|sql))$ - [F,L]
 
-    RewriteCond %{REQUEST_URI} !/public/
-    RewriteRule ^(.*)$ public/$1 [L]
+    # Tout le reste est servi depuis public/
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
 </IfModule>
-
-# Filet de sécurité si la réécriture d'adresses est désactivée
-<FilesMatch "^(\.env.*|artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|.*\.(log|sqlite))$">
-    Require all denied
-</FilesMatch>
