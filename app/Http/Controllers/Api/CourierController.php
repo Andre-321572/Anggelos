@@ -12,6 +12,7 @@ use App\Services\Payments\PaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class CourierController extends Controller
 {
@@ -291,9 +292,21 @@ class CourierController extends Controller
             'otp_code' => 'required|string|size:4',
             'pod_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
             'recipient_signature' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
+            // Signature tracée sur l'écran du livreur : image PNG en base64 (data URL)
+            'recipient_signature_data' => 'nullable|string|max:1500000',
+            // Note donnée par le destinataire au moment de la remise
+            'rating' => 'nullable|integer|min:1|max:5',
             'cod_collected' => 'nullable|boolean',
             'note' => 'nullable|string',
         ]);
+
+        $signaturePng = null;
+        if ($request->filled('recipient_signature_data')) {
+            $signaturePng = $this->decodeSignature($request->input('recipient_signature_data'));
+            if ($signaturePng === null) {
+                return response()->json(['message' => 'Signature illisible. Faites signer à nouveau le destinataire.'], 422);
+            }
+        }
 
         $user = $request->user();
         $delivery = Delivery::where('id', $id)->where('courier_id', $user->id)->first();
@@ -321,9 +334,14 @@ class CourierController extends Controller
         $podPhotoPath = $request->hasFile('pod_photo')
             ? $request->file('pod_photo')->store('kyc/pod', 'public')
             : null;
-        $signaturePath = $request->hasFile('recipient_signature')
-            ? $request->file('recipient_signature')->store('kyc/signatures', 'public')
-            : null;
+        $signaturePath = null;
+        if ($request->hasFile('recipient_signature')) {
+            $signaturePath = $request->file('recipient_signature')->store('kyc/signatures', 'public');
+        } elseif ($signaturePng !== null) {
+            $signaturePath = 'kyc/signatures/' . Str::random(40) . '.png';
+            Storage::disk('public')->put($signaturePath, $signaturePng);
+        }
+        $rating = $request->filled('rating') ? (int) $request->input('rating') : null;
 
         // Gestion du Cash-on-Delivery (Collecte d'espèces)
         $codCollected = $delivery->cod_amount > 0 && $request->boolean('cod_collected');
@@ -335,7 +353,7 @@ class CourierController extends Controller
         // Clôture atomique : seule la requête qui fait réellement passer la course
         // d'un statut ouvert à "delivered" crédite le livreur (pas de double crédit
         // en cas de rejeu ou de requêtes simultanées).
-        $closed = DB::transaction(function () use ($delivery, $user, $podPhotoPath, $signaturePath, $codCollected, $courierEarnings, $platformFee) {
+        $closed = DB::transaction(function () use ($delivery, $user, $podPhotoPath, $signaturePath, $rating, $codCollected, $courierEarnings, $platformFee) {
             $changes = [
                 'status' => 'delivered',
                 'delivered_at' => now(),
@@ -347,6 +365,9 @@ class CourierController extends Controller
             }
             if ($signaturePath) {
                 $changes['recipient_signature_path'] = $signaturePath;
+            }
+            if ($rating) {
+                $changes['rating'] = $rating;
             }
             if ($codCollected) {
                 $changes['cod_collected'] = true;
@@ -434,6 +455,13 @@ class CourierController extends Controller
             ->where('status', 'delivered')
             ->sum('courier_earnings');
 
+        // Note moyenne laissée par les destinataires et les clients
+        $ratings = Delivery::where('courier_id', $user->id)
+            ->where('status', 'delivered')
+            ->whereNotNull('rating')
+            ->selectRaw('AVG(rating) as average, COUNT(*) as total')
+            ->first();
+
         return response()->json([
             'balance' => $profile ? $profile->balance : 0,
             'cash_on_hand' => $profile ? $profile->cash_on_hand : 0,
@@ -441,6 +469,8 @@ class CourierController extends Controller
             'mobile_money_number' => $profile ? $profile->mobile_money_number : null,
             'total_earnings' => (float) $totalEarnings,
             'completed_deliveries_count' => $completedDeliveriesCount,
+            'rating_average' => $ratings && $ratings->total ? round((float) $ratings->average, 1) : null,
+            'rating_count' => $ratings ? (int) $ratings->total : 0,
             'payout_requests' => $payoutRequests,
         ]);
     }
@@ -606,6 +636,26 @@ class CourierController extends Controller
     /**
      * Course du livreur dont le colis a été récupéré (encaissement possible).
      */
+    /**
+     * Décode la signature envoyée en data URL (« data:image/png;base64,… »).
+     * Renvoie les octets du PNG, ou null si ce n'est pas une image PNG valide.
+     */
+    private function decodeSignature(string $dataUrl): ?string
+    {
+        if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=\s]+)$#', $dataUrl, $matches)) {
+            return null;
+        }
+
+        $png = base64_decode(preg_replace('/\s+/', '', $matches[1]), true);
+        if ($png === false || strlen($png) > 1024 * 1024) {
+            return null;
+        }
+
+        $info = @getimagesizefromstring($png);
+
+        return ($info && $info[2] === IMAGETYPE_PNG) ? $png : null;
+    }
+
     private function deliveryAtDestination($id, Request $request): ?Delivery
     {
         return Delivery::where('id', $id)

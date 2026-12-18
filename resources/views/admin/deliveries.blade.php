@@ -134,20 +134,21 @@
                                             <div class="flex items-center justify-end space-x-2 text-[11px] font-semibold text-sky-600">
                                                 @if($delivery->pod_photo_path)
                                                     <a href="{{ asset('storage/' . $delivery->pod_photo_path) }}" target="_blank" class="hover:underline">
-                                                        📷 Photo POD
+                                                        <i class="fa-solid fa-camera"></i> Photo
                                                     </a>
                                                 @endif
                                                 @if($delivery->recipient_signature_path)
                                                     <a href="{{ asset('storage/' . $delivery->recipient_signature_path) }}" target="_blank" class="hover:underline">
-                                                        ✍️ Signature
+                                                        <i class="fa-solid fa-signature"></i> Signature
                                                     </a>
                                                 @endif
                                             </div>
                                         @endif
 
                                         @if($delivery->rating)
-                                            <div class="text-[11px] font-extrabold text-amber-500">
-                                                {{ str_repeat('⭐', $delivery->rating) }} ({{ $delivery->rating }}/5)
+                                            <div class="flex items-center justify-end gap-1.5 text-[11px] font-bold text-slate-600">
+                                                @include('admin.partials.stars', ['value' => $delivery->rating])
+                                                <span>{{ $delivery->rating }}/5</span>
                                             </div>
                                         @endif
                                     </div>

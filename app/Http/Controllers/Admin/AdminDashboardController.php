@@ -76,7 +76,18 @@ class AdminDashboardController extends Controller
     {
         $status = $request->get('status', 'all');
 
-        $query = CourierProfile::with('user');
+        // Note moyenne et nombre d'avis de chaque livreur (courses livrées notées)
+        $rated = fn (string $aggregate) => Delivery::selectRaw($aggregate)
+            ->whereColumn('deliveries.courier_id', 'courier_profiles.user_id')
+            ->where('deliveries.status', 'delivered')
+            ->whereNotNull('deliveries.rating');
+
+        $query = CourierProfile::with('user')
+            ->select('courier_profiles.*')
+            ->addSelect([
+                'rating_average' => $rated('AVG(rating)'),
+                'rating_count' => $rated('COUNT(*)'),
+            ]);
 
         if ($status !== 'all') {
             $query->where('status', $status);
@@ -90,7 +101,14 @@ class AdminDashboardController extends Controller
     public function showCourier($id)
     {
         $courier = CourierProfile::with('user')->findOrFail($id);
-        return view('admin.courier_detail', compact('courier'));
+
+        $rating = Delivery::where('courier_id', $courier->user_id)
+            ->where('status', 'delivered')
+            ->whereNotNull('rating')
+            ->selectRaw('AVG(rating) as average, COUNT(*) as total')
+            ->first();
+
+        return view('admin.courier_detail', compact('courier', 'rating'));
     }
 
     public function approveCourier($id)

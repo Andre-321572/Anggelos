@@ -5,6 +5,7 @@ import { courierService, paymentService } from '../services/api';
 import { useHoldUpdates } from '../services/autoUpdate';
 import { MAP_ORIGIN } from '../services/geo';
 import Icon from '../components/Icon';
+import HandoverModal from '../components/HandoverModal';
 import StatusBarBlue from '../components/StatusBarBlue';
 import { buildRouteMapHtml } from '../components/routeMap';
 import { colors, common } from '../theme';
@@ -12,6 +13,7 @@ import {
   PAYMENT_METHODS,
   PAYMENT_ICONS,
   formatFcfa,
+  isMoving,
   statusColor,
   statusIcon,
   statusLabel,
@@ -35,6 +37,9 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [otpInput, setOtpInput] = useState('');
+  // Remise : signature et note du destinataire, gardées si l'envoi échoue (code faux, réseau)
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handover, setHandover] = useState(null);
 
   // Encaissement
   const [mobileMethods, setMobileMethods] = useState([]);
@@ -171,25 +176,36 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
     }
   };
 
-  const handleVerifyOtpAndDeliver = async () => {
+  // Étape finale : code du destinataire, puis le téléphone lui est tendu pour signer et noter
+  const startHandover = () => {
     if (!otpInput || otpInput.length !== 4) {
       Alert.alert('Code requis', 'Demandez au destinataire son code à 4 chiffres et saisissez-le.');
       return;
     }
+    if (handover) submitDelivery(handover);
+    else setHandoverOpen(true);
+  };
 
+  const submitDelivery = async (hand) => {
     setUpdating(true);
     try {
       const res = await courierService.completeDeliveryWithOtp(deliveryId, {
         otp_code: otpInput,
+        recipient_signature_data: hand.signature,
+        ...(hand.rating ? { rating: hand.rating } : {}),
       });
 
+      setHandoverOpen(false);
+      setHandover(null);
+      setOtpInput('');
       Alert.alert(
         'Livraison validée',
         `${formatFcfa(res.courier_earnings)} ajoutés à vos gains. Solde : ${formatFcfa(res.current_balance)}.`
       );
-      setOtpInput('');
       fetchDetail();
     } catch (err) {
+      setHandover(hand);
+      setHandoverOpen(false);
       Alert.alert('Validation impossible', err.response?.data?.message || err.message || 'Code incorrect.');
     } finally {
       setUpdating(false);
@@ -381,12 +397,12 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
               )}
             </View>
 
-            {/* Étape 4 : code de remise */}
+            {/* Étape 4 : code, signature et note du destinataire */}
             <View style={[styles.card, !canValidate && styles.cardDisabled]}>
-              <StepTitle number={4} title="Code de remise" />
+              <StepTitle number={4} title="Remise et signature" />
               <Text style={styles.mutedText}>
                 {canValidate
-                  ? 'Demandez au destinataire le code à 4 chiffres que l\'expéditeur lui a transmis, puis remettez le colis.'
+                  ? 'Saisissez le code à 4 chiffres du destinataire, puis tendez-lui le téléphone : il signe et peut noter la livraison.'
                   : 'Disponible une fois les frais encaissés.'}
               </Text>
               <TextInput
@@ -399,14 +415,34 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
                 onChangeText={setOtpInput}
                 editable={canValidate}
               />
+              {handover && (
+                <View style={styles.signedRow}>
+                  <Icon name="signature" size={13} color={colors.success} />
+                  <Text style={styles.signedText}>
+                    Signature reçue{handover.rating ? ` · ${handover.rating} étoile${handover.rating > 1 ? 's' : ''}` : ''}
+                  </Text>
+                  <TouchableOpacity onPress={() => { setHandover(null); setHandoverOpen(true); }} disabled={updating}>
+                    <Text style={styles.signedLink}>Refaire signer</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <PrimaryButton
-                icon="check"
-                label="Valider la livraison"
-                onPress={handleVerifyOtpAndDeliver}
-                loading={updating}
+                icon={handover ? 'check' : 'signature'}
+                label={handover ? 'Valider la livraison' : 'Faire signer le destinataire'}
+                onPress={startHandover}
+                loading={updating && !handoverOpen}
                 disabled={!canValidate}
               />
             </View>
+
+            <HandoverModal
+              visible={handoverOpen}
+              recipientName={delivery.recipient_name}
+              moving={isMoving(delivery.vehicle_type)}
+              loading={updating}
+              onCancel={() => setHandoverOpen(false)}
+              onConfirm={submitDelivery}
+            />
           </>
         )}
 
@@ -414,6 +450,14 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
           <View style={styles.card}>
             <StatusLine icon="check-circle" color={colors.success} text="Livraison terminée" big />
             <Text style={styles.earningsText}>{formatFcfa(earnings)} de gains</Text>
+            {!!delivery.rating && (
+              <View style={styles.ratingRow}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Icon key={star} name="star" regular={delivery.rating < star} size={15} color={delivery.rating >= star ? '#f59e0b' : colors.textSoft} />
+                ))}
+                <Text style={styles.ratingRowText}>Note du destinataire</Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -784,6 +828,38 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.primary,
+  },
+  signedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: colors.successSoft,
+  },
+  signedText: {
+    flex: 1,
+    color: colors.success,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  signedLink: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    marginTop: 10,
+  },
+  ratingRowText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    marginLeft: 6,
   },
   otpInput: {
     ...common.input,

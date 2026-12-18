@@ -364,6 +364,23 @@ export default function CourierHomeScreen({
         <Text style={styles.balanceSub}>85 % du prix de chaque course livrée</Text>
       </View>
 
+      <View style={styles.ratingCard}>
+        <View style={styles.ratingStars}>
+          {[1, 2, 3, 4, 5].map((star) => {
+            const value = wallet?.rating_average || 0;
+            const icon = value >= star ? 'star' : value >= star - 0.5 ? 'star-half-alt' : 'star';
+            return (
+              <Icon key={star} name={icon} regular={value < star - 0.5} size={16} color={value >= star - 0.5 ? '#f59e0b' : colors.textSoft} />
+            );
+          })}
+        </View>
+        <Text style={styles.ratingValue}>
+          {wallet?.rating_count
+            ? `${String(wallet.rating_average).replace('.', ',')} / 5 · ${wallet.rating_count} avis`
+            : 'Pas encore de note'}
+        </Text>
+      </View>
+
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <Icon name="chart-line" size={14} color={colors.primary} />
@@ -799,6 +816,22 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     color: colors.white,
     fontSize: 14,
+    fontWeight: '700',
+  },
+  ratingCard: {
+    ...common.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+  },
+  ratingStars: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  ratingValue: {
+    color: colors.text,
+    fontSize: 13,
     fontWeight: '700',
   },
   btnDisabled: {

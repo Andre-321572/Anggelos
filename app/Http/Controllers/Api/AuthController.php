@@ -248,6 +248,9 @@ class AuthController extends Controller
         // Plus d'alertes sur ce téléphone une fois déconnecté
         $user->forceFill(['expo_push_token' => null])->save();
 
+        // Un livreur déconnecté passe hors ligne : il ne reçoit plus de courses
+        $user->courierProfile()->where('is_online', true)->update(['is_online' => false]);
+
         return response()->json(['message' => 'Déconnexion réussie']);
     }
 }

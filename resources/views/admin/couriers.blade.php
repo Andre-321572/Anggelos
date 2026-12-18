@@ -81,6 +81,15 @@
                                     @if($courier->vehicle_plate)
                                         <p class="text-xs text-slate-500 mt-1 font-mono">Plaque: {{ $courier->vehicle_plate }}</p>
                                     @endif
+                                    <p class="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                        @if($courier->rating_count)
+                                            @include('admin.partials.stars', ['value' => $courier->rating_average])
+                                            <span class="font-semibold text-slate-700">{{ number_format($courier->rating_average, 1, ',', ' ') }}</span>
+                                            <span>({{ $courier->rating_count }} avis)</span>
+                                        @else
+                                            <span>Pas encore noté</span>
+                                        @endif
+                                    </p>
                                 </td>
                                 <td class="px-6 py-4">
                                     <span class="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">

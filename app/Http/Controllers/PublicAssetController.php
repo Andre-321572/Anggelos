@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -28,15 +29,12 @@ class PublicAssetController extends Controller
         'ico' => 'image/x-icon',
     ];
 
+    // Fichiers envoyés par les utilisateurs (photos du dossier, preuves, signatures)
+    private const UPLOAD_TYPES = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+
     public function show(string $asset): BinaryFileResponse
     {
-        $root = realpath(public_path());
-        $file = realpath(public_path($asset));
-
-        // Uniquement un fichier réel, situé dans public/, d'un type autorisé
-        if (!$root || !$file || !is_file($file) || !str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
-            abort(404);
-        }
+        $file = $this->resolve(public_path(), $asset);
 
         $type = self::TYPES[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? null;
         if (!$type) {
@@ -47,5 +45,38 @@ class PublicAssetController extends Controller
             'Content-Type' => $type,
             'Cache-Control' => 'public, max-age=604800',
         ]);
+    }
+
+    /**
+     * Équivalent de « php artisan storage:link » quand le lien symbolique n'est pas
+     * joignable : /storage/… renvoie l'image depuis storage/app/public.
+     */
+    public function storage(string $path): BinaryFileResponse
+    {
+        $file = $this->resolve(Storage::disk('public')->path(''), $path);
+
+        $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        if (!in_array($extension, self::UPLOAD_TYPES, true)) {
+            abort(404);
+        }
+
+        return response()->file($file, [
+            'Content-Type' => self::TYPES[$extension],
+            'Cache-Control' => 'private, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    // Uniquement un fichier réel, situé dans le dossier racine donné
+    private function resolve(string $rootPath, string $relative): string
+    {
+        $root = realpath($rootPath);
+        $file = realpath(rtrim($rootPath, '\\/') . DIRECTORY_SEPARATOR . $relative);
+
+        if (!$root || !$file || !is_file($file) || !str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+            abort(404);
+        }
+
+        return $file;
     }
 }

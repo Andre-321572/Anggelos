@@ -35,6 +35,16 @@
                     <span><i class="fa-solid fa-phone text-blue-600 mr-1"></i> {{ $courier->user->phone }}</span>
                     <span><i class="fa-solid fa-envelope text-emerald-600 mr-1"></i> {{ $courier->user->email }}</span>
                 </p>
+                <p class="mt-2 flex items-center gap-2 text-sm text-slate-500">
+                    @if($rating && $rating->total)
+                        @include('admin.partials.stars', ['value' => $rating->average, 'size' => 'text-sm'])
+                        <span class="font-bold text-slate-800">{{ number_format($rating->average, 1, ',', ' ') }} / 5</span>
+                        <span>· {{ $rating->total }} avis</span>
+                    @else
+                        <i class="fa-regular fa-star text-slate-300"></i>
+                        <span>Pas encore noté</span>
+                    @endif
+                </p>
             </div>
         </div>
 

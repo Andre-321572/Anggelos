@@ -33,7 +33,10 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Désactivé : l'adresse /storage/… sert les images du disque « public »
+            // (voir PublicAssetController::storage), le lien symbolique n'étant pas
+            // joignable chez l'hébergeur.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
