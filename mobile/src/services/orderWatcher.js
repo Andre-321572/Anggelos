@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { courierService } from './api';
+import { LOCATION_SENT_EVENT } from './courierLocation';
 
 // Surveille les courses proches pour le livreur en ligne, quel que soit l'écran ouvert
 // (portefeuille, profil, historique…). Chaque course n'est signalée qu'une fois.
@@ -57,11 +58,15 @@ export function useNewOrderWatcher(enabled, onNewOrders) {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') tick();
     });
+    // Position fraîche reçue par le serveur (mise en ligne, retour dans l'application) :
+    // les courses proches sont recherchées aussitôt
+    const located = DeviceEventEmitter.addListener(LOCATION_SENT_EVENT, tick);
 
     return () => {
       stopped = true;
       clearInterval(timer);
       subscription.remove();
+      located.remove();
     };
   }, [enabled]);
 }

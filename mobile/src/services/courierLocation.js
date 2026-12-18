@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
+import { AppState, DeviceEventEmitter } from 'react-native';
 import * as Location from 'expo-location';
 import { courierService } from './api';
+
+// Émis quand une position fraîche vient d'arriver au serveur (mise en ligne, retour dans
+// l'application) : la recherche de courses repart aussitôt, sans attendre son prochain passage.
+export const LOCATION_SENT_EVENT = 'anggelos:location-sent';
 
 // Envoi au serveur : au plus toutes les 15 s quand le livreur bouge, et au moins
 // une fois par minute à l'arrêt (le serveur ignore une position de plus de 10 min).
@@ -43,6 +48,7 @@ export function useCourierLocationSharing(active) {
     let cancelled = false;
     let subscription = null;
     let heartbeat = null;
+    let appStateSub = null;
     let latest = null;
     let lastSent = 0;
     let sending = false;
@@ -51,7 +57,7 @@ export function useCourierLocationSharing(active) {
       if (!cancelled) setState((prev) => ({ ...prev, ...patch }));
     };
 
-    const send = async () => {
+    const send = async (announce = false) => {
       if (!latest || sending || cancelled) return;
       sending = true;
       lastSent = Date.now();
@@ -59,6 +65,7 @@ export function useCourierLocationSharing(active) {
       try {
         const res = await courierService.updateLocation(sent.latitude, sent.longitude);
         update({ status: 'sharing', lastSentAt: Date.now(), coords: sent });
+        if (announce && !cancelled) DeviceEventEmitter.emit(LOCATION_SENT_EVENT);
         // Le serveur indique si une course est en cours : on change de rythme d'envoi
         if (!cancelled && typeof res?.in_delivery === 'boolean' && res.in_delivery !== live) {
           setLive(res.in_delivery);
@@ -92,7 +99,7 @@ export function useCourierLocationSharing(active) {
         if (cancelled) return;
         if (first) {
           remember(first);
-          await send();
+          await send(true);
         }
 
         subscription = await Location.watchPositionAsync(mode.watch, (pos) => {
@@ -107,6 +114,21 @@ export function useCourierLocationSharing(active) {
         heartbeat = setInterval(() => {
           if (Date.now() - lastSent >= mode.heartbeatMs) send();
         }, mode.heartbeatMs / 2);
+
+        // Retour dans l'application (écran rallumé, autre application quittée) : la position
+        // envoyée avant la pause peut être trop ancienne, on en envoie une fraîche tout de suite
+        appStateSub = AppState.addEventListener('change', async (state) => {
+          if (state !== 'active' || cancelled) return;
+          try {
+            const pos =
+              (await Location.getLastKnownPositionAsync({ maxAge: 30000 })) ||
+              (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+            if (pos && !cancelled) remember(pos);
+          } catch (e) {
+            // GPS momentanément indisponible : la dernière position connue est renvoyée
+          }
+          send(true);
+        });
       } catch (e) {
         // GPS désactivé dans les réglages du téléphone, par exemple
         update({ status: 'unavailable' });
@@ -117,6 +139,7 @@ export function useCourierLocationSharing(active) {
       cancelled = true;
       if (subscription) subscription.remove();
       if (heartbeat) clearInterval(heartbeat);
+      if (appStateSub) appStateSub.remove();
     };
   }, [active, live]);
 

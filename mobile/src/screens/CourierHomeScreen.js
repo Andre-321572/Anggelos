@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { courierService } from '../services/api';
-import { LOCATION_STATUS_TEXT } from '../services/courierLocation';
+import { LOCATION_SENT_EVENT, LOCATION_STATUS_TEXT } from '../services/courierLocation';
+import { canKeepScreenAwake } from '../services/keepAwake';
 import { useNewOrderListener } from '../services/notifications';
 import { NEW_ORDERS_EVENT } from '../services/orderWatcher';
 import Icon from '../components/Icon';
@@ -132,7 +133,14 @@ export default function CourierHomeScreen({
       if (tabRef.current === 'available') loadData({ silent: true });
       else if (show) setTab('available');
     });
-    return () => subscription.remove();
+    // Position fraîche envoyée (mise en ligne, retour dans l'application) : liste actualisée
+    const located = DeviceEventEmitter.addListener(LOCATION_SENT_EVENT, () => {
+      if (tabRef.current === 'available') loadData({ silent: true });
+    });
+    return () => {
+      subscription.remove();
+      located.remove();
+    };
   }, []);
 
   const handleRejectOrder = (id) => {
@@ -538,6 +546,13 @@ export default function CourierHomeScreen({
                   ? `Position partagée · rayon ${availableInfo.radiusKm || 5} km`
                   : locationProblem || 'Prêt à recevoir des courses'}
           </Text>
+          {isOnline && (
+            <Text style={styles.onlineHint}>
+              {canKeepScreenAwake()
+                ? 'Écran maintenu allumé : laissez Anggelos ouvert pour être sonné à chaque course.'
+                : 'Laissez Anggelos ouvert et l\'écran allumé pour être sonné à chaque course.'}
+            </Text>
+          )}
         </View>
         {togglingOnline ? (
           <ActivityIndicator color={colors.success} />
@@ -658,6 +673,13 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 12,
     marginTop: 2,
+  },
+  onlineHint: {
+    color: colors.success,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+    lineHeight: 15,
   },
   warningBox: {
     flexDirection: 'row',

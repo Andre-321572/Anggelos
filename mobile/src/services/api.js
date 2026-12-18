@@ -26,11 +26,21 @@ const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    const data = error.response?.data;
     if (error.response?.status === 429) {
       error.response.data = {
-        ...(error.response.data || {}),
+        ...(data && typeof data === 'object' ? data : {}),
         message: 'Trop de tentatives. Patientez quelques minutes puis réessayez.',
       };
+    } else if (error.response && !(data && typeof data === 'object' && data.message)) {
+      // Réponse sans message (page d'erreur de l'hébergeur, panne du serveur) : message en français
+      const status = error.response.status;
+      const message =
+        status >= 500
+          ? `Le serveur ne répond pas correctement (erreur ${status}). Réessayez dans un instant.`
+          : `La demande a été refusée par le serveur (erreur ${status}). Réessayez ou contactez Anggelos.`;
+      error.response.data = { ...(data && typeof data === 'object' ? data : {}), message };
+      error.message = message;
     } else if (!error.response) {
       error.message = 'Connexion impossible. Vérifiez votre connexion Internet.';
     }
@@ -92,13 +102,10 @@ export const authService = {
     return res.data;
   },
 
-  registerCourier: async (formData) => {
-    // Multipart form data for file uploads (CNI + Vehicle photo)
-    const res = await apiClient.post('/register/courier', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+  registerCourier: async (data) => {
+    // Dossier en JSON avec les photos en base64 : le pare-feu de l'hébergeur refuse
+    // les envois de fichiers (erreur 406). Délai plus long : quatre photos à envoyer.
+    const res = await apiClient.post('/register/courier', data, { timeout: 120000 });
     if (res.data.token) {
       setAuthToken(res.data.token);
     }
@@ -115,11 +122,9 @@ export const authService = {
     return res.data;
   },
 
-  updateProfile: async (formData) => {
-    const isMultipart = formData instanceof FormData;
-    const res = await apiClient.post('/user/profile', formData, {
-      headers: isMultipart ? { 'Content-Type': 'multipart/form-data' } : {},
-    });
+  // { name, phone } ou { avatar: photo en base64 } (jamais d'envoi de fichier : bloqué par l'hébergeur)
+  updateProfile: async (data) => {
+    const res = await apiClient.post('/user/profile', data, { timeout: 60000 });
     return res.data;
   },
 

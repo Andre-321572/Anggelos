@@ -15,6 +15,7 @@ import CallScreen from './src/screens/CallScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { authService, restoreSession, setAuthToken } from './src/services/api';
 import { useCourierLocationSharing } from './src/services/courierLocation';
+import { useKeepScreenAwake } from './src/services/keepAwake';
 import { useAutoUpdate } from './src/services/autoUpdate';
 import { presentNewOrderAlert, registerForPushNotifications } from './src/services/notifications';
 import { useChatInbox } from './src/services/chatInbox';
@@ -54,10 +55,11 @@ export default function App() {
     if (currentUser?.id) registerForPushNotifications();
   }, [currentUser?.id]);
 
-  // Le livreur partage sa position tant qu'il est en ligne ou sur une course
-  const courierLocation = useCourierLocationSharing(
-    isApprovedCourier && (courierOnline || !!selectedDeliveryId)
-  );
+  // Le livreur partage sa position tant qu'il est en ligne ou sur une course ; l'écran reste
+  // allumé pendant ce temps (écran éteint, Android met l'application en pause)
+  const courierWorking = isApprovedCourier && (courierOnline || !!selectedDeliveryId);
+  const courierLocation = useCourierLocationSharing(courierWorking);
+  useKeepScreenAwake(courierWorking);
 
   // Messages et appels entre le livreur et le client, tant que l'application est ouverte
   const canChat = !!currentUser && (currentUser.role === 'client' || isApprovedCourier);

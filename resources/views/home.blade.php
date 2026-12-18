@@ -64,39 +64,11 @@
             {{-- Aperçu de l'application --}}
             <div class="reveal reveal-zoom relative flex justify-center" style="--reveal-delay: 250ms" aria-hidden="true">
                 <div class="absolute -top-8 -right-6 h-64 w-64 rounded-full bg-anggelos-sky/20 blur-3xl"></div>
-                <div class="relative w-[300px] animate-float">
-                    <div class="rounded-[2.5rem] bg-anggelos-ink p-3 shadow-2xl shadow-blue-900/30">
-                        <div class="rounded-[2rem] bg-slate-50 overflow-hidden">
-                            <div class="bg-anggelos-blue px-5 pt-6 pb-5 text-white">
-                                <p class="text-xs font-semibold opacity-80">Nouvelle course</p>
-                                <p class="text-lg font-extrabold">Où va votre colis ?</p>
-                            </div>
-                            <div class="p-4 space-y-3">
-                                <div class="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
-                                    <div class="rounded-xl border-2 border-anggelos-blue bg-blue-50 text-anggelos-blue py-2.5"><i class="fa-solid fa-motorcycle block text-lg mb-0.5"></i>Moto</div>
-                                    <div class="rounded-xl border border-slate-200 bg-white text-slate-500 py-2.5"><i class="fa-solid fa-car block text-lg mb-0.5"></i>Voiture</div>
-                                    <div class="rounded-xl border border-slate-200 bg-white text-slate-500 py-2.5"><i class="fa-solid fa-van-shuttle block text-lg mb-0.5"></i>Van</div>
-                                </div>
-                                <div class="rounded-xl bg-white border border-slate-200 p-3 space-y-2.5 text-xs">
-                                    <p class="flex items-center gap-2 font-semibold text-slate-800"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> Grand Marché de Lomé</p>
-                                    <div class="ml-1 h-3 border-l-2 border-dashed border-slate-300"></div>
-                                    <p class="flex items-center gap-2 font-semibold text-slate-800"><span class="h-2.5 w-2.5 rounded-full bg-rose-500"></span> Tokoin, Lomé</p>
-                                </div>
-                                <div class="rounded-xl bg-white border border-slate-200 p-3 text-xs">
-                                    <p class="text-slate-500 font-semibold">Destinataire</p>
-                                    <p class="font-bold text-slate-800">Ama · 90 00 00 00</p>
-                                </div>
-                                <div class="flex items-center justify-between rounded-xl bg-white border border-slate-200 p-3 text-xs">
-                                    <span class="font-semibold text-slate-500">Paiement</span>
-                                    <span class="font-bold text-slate-800">Mixx by Yas</span>
-                                </div>
-                                <div class="rounded-xl bg-anggelos-blue text-white text-center font-extrabold text-sm py-3">
-                                    Lancer la course · 2 000 FCFA
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <picture class="relative block w-[260px] md:w-[300px] animate-float">
+                    <source srcset="{{ asset('images/app-telephone.webp') }}" type="image/webp">
+                    <img src="{{ asset('images/app-telephone.png') }}" alt="" width="802" height="1638"
+                         class="w-full h-auto drop-shadow-2xl" fetchpriority="high" decoding="async">
+                </picture>
             </div>
         </div>
     </section>
@@ -188,10 +160,6 @@
             <div class="reveal">
                 <p class="text-sm font-bold uppercase tracking-wider text-anggelos-blue">Devenir livreur</p>
                 <h2 class="mt-2 text-3xl md:text-4xl font-black text-anggelos-ink">Vous avez une moto, une voiture ou un van&nbsp;?</h2>
-                <p class="mt-4 text-slate-600 leading-relaxed">
-                    Inscrivez-vous comme livreur depuis l'application. Notre équipe vérifie votre dossier
-                    avant d'activer votre compte : c'est ce qui permet à nos clients de vous confier leurs colis.
-                </p>
                 <a href="#telecharger" class="mt-8 inline-flex items-center gap-2 bg-anggelos-blue hover:bg-anggelos-darkBlue text-white font-bold px-6 py-3.5 rounded-2xl hover:-translate-y-0.5 transition">
                     Je m'inscris comme livreur <i class="fa-solid fa-arrow-right text-sm"></i>
                 </a>

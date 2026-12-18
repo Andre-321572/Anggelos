@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,17 +13,29 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
 import { useHoldUpdates } from '../services/autoUpdate';
+import { MAP_ORIGIN } from '../services/geo';
 import Icon from '../components/Icon';
+import PhotoShrinker, { preparePhoto } from '../components/PhotoShrinker';
+
+// Photo de profil : lue en base64 (envoyée en JSON, l'hébergeur bloquant les envois de fichiers)
+const AVATAR_PICKER = {
+  mediaTypes: ImagePicker.MediaTypeOptions.Images,
+  allowsEditing: true,
+  aspect: [1, 1],
+  quality: 0.8,
+  base64: true,
+};
 
 export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated }) {
   // Modification du profil ou de la photo en cours : pas de redémarrage pour une mise à jour
   useHoldUpdates();
+  const shrinkerRef = useRef(null);
 
   // Profile Information
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [avatarUri, setAvatarUri] = useState(
-    user?.avatar ? `http://localhost:8000/storage/${user.avatar}` : null
+    user?.avatar ? `${MAP_ORIGIN}/storage/${user.avatar}` : null
   );
 
   // Password Modification Fields
@@ -70,14 +82,9 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
           onPress: async () => {
             const ok = await requestPermissions('camera');
             if (!ok) return;
-            const res = await ImagePicker.launchCameraAsync({
-              mediaTypes: ImagePicker.MediaTypeOptions.Images,
-              allowsEditing: true,
-              aspect: [1, 1],
-              quality: 0.6,
-            });
+            const res = await ImagePicker.launchCameraAsync(AVATAR_PICKER);
             if (!res.canceled && res.assets && res.assets.length > 0) {
-              uploadAvatar(res.assets[0].uri);
+              uploadAvatar(res.assets[0]);
             }
           },
         },
@@ -86,14 +93,9 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
           onPress: async () => {
             const ok = await requestPermissions('gallery');
             if (!ok) return;
-            const res = await ImagePicker.launchImageLibraryAsync({
-              mediaTypes: ImagePicker.MediaTypeOptions.Images,
-              allowsEditing: true,
-              aspect: [1, 1],
-              quality: 0.6,
-            });
+            const res = await ImagePicker.launchImageLibraryAsync(AVATAR_PICKER);
             if (!res.canceled && res.assets && res.assets.length > 0) {
-              uploadAvatar(res.assets[0].uri);
+              uploadAvatar(res.assets[0]);
             }
           },
         },
@@ -102,18 +104,17 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
     );
   };
 
-  const uploadAvatar = async (uri) => {
+  const uploadAvatar = async (asset) => {
     setLoadingProfile(true);
     try {
-      const formData = new FormData();
-      formData.append('avatar', {
-        uri: uri,
-        name: `avatar_${Date.now()}.jpg`,
-        type: 'image/jpeg',
-      });
+      const avatar = await preparePhoto(shrinkerRef.current, asset, { maxSide: 600, quality: 0.8 });
+      if (!avatar) {
+        Alert.alert('Photo illisible', 'Cette photo n\'a pas pu être préparée. Choisissez-en une autre.');
+        return;
+      }
 
-      const res = await authService.updateProfile(formData);
-      setAvatarUri(uri);
+      const res = await authService.updateProfile({ avatar });
+      setAvatarUri(asset.uri);
       Alert.alert('Succès', 'Votre photo de profil a été mise à jour avec succès !');
       if (onUserUpdated) onUserUpdated(res.user);
     } catch (err) {
@@ -384,6 +385,7 @@ export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated })
           </View>
         )}
       </ScrollView>
+      <PhotoShrinker ref={shrinkerRef} />
     </View>
   );
 }

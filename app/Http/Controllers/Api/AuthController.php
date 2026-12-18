@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Base64Uploads;
 use App\Support\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
@@ -14,6 +15,30 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /** Photos du dossier livreur, avec leur nom affiché dans les messages d'erreur. */
+    private const KYC_PHOTOS = ['id_card_recto', 'id_card_verso', 'vehicle_photo', 'vehicle_plate_photo'];
+
+    private const PHOTO_NAMES = [
+        'id_card_recto' => 'La photo recto de la pièce d\'identité',
+        'id_card_verso' => 'La photo verso de la pièce d\'identité',
+        'vehicle_photo' => 'La photo du véhicule',
+        'vehicle_plate_photo' => 'La photo de la plaque d\'immatriculation',
+        'avatar' => 'La photo de profil',
+    ];
+
+    /** Messages en français pour une photo illisible ou trop lourde. */
+    private static function photoMessages(): array
+    {
+        $messages = [];
+        foreach (self::PHOTO_NAMES as $field => $name) {
+            $messages["$field.image"] = "$name est illisible : reprenez la photo.";
+            $messages["$field.mimes"] = "$name doit être une image JPEG, PNG ou WebP.";
+            $messages["$field.max"] = "$name est trop lourde : reprenez-la.";
+        }
+
+        return $messages;
+    }
+
     /**
      * Inscription d'un client (Société ou Particulier)
      */
@@ -51,6 +76,9 @@ class AuthController extends Controller
      */
     public function registerCourier(Request $request)
     {
+        // Photos du dossier envoyées en base64 par l'application (envoi de fichier bloqué par l'hébergeur)
+        Base64Uploads::apply($request, self::KYC_PHOTOS);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
@@ -74,7 +102,7 @@ class AuthController extends Controller
             'vehicle_plate.required' => 'Le numéro de plaque d\'immatriculation est obligatoire.',
             'vehicle_photo.required' => 'La photo du véhicule est obligatoire.',
             'vehicle_plate_photo.required' => 'La photo de la plaque d\'immatriculation est obligatoire.',
-        ]);
+        ] + self::photoMessages());
 
         $user = User::create([
             'name' => $validated['name'],
@@ -189,11 +217,14 @@ class AuthController extends Controller
     {
         $user = $request->user();
 
+        // Photo de profil envoyée en base64 par l'application (envoi de fichier bloqué par l'hébergeur)
+        Base64Uploads::apply($request, ['avatar']);
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'phone' => 'sometimes|required|string|max:30|unique:users,phone,' . $user->id,
             'avatar' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-        ]);
+        ], self::photoMessages());
 
         if (isset($validated['name'])) {
             $user->name = $validated['name'];

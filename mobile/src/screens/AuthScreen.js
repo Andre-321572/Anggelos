@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
 import { useHoldUpdates } from '../services/autoUpdate';
 import Icon from '../components/Icon';
+import PhotoShrinker, { preparePhoto } from '../components/PhotoShrinker';
 import { ROLE_ILLUSTRATIONS } from '../components/onboarding/illustrations';
 import { colors, shadow } from '../theme';
 
@@ -26,6 +27,15 @@ const VEHICLES = [
   { value: 'Van', label: 'Van', icon: 'shuttle-van', noun: 'votre van' },
   { value: 'Truck', label: 'Camion de déménagement', icon: 'truck-moving', noun: 'votre camion' },
 ];
+
+// Photos du dossier : la photo est lue en base64 (envoyée en JSON, l'hébergeur bloquant
+// les envois de fichiers), puis réduite avant l'envoi
+const PICKER_OPTIONS = {
+  mediaTypes: ImagePicker.MediaTypeOptions.Images,
+  allowsEditing: true,
+  quality: 0.8,
+  base64: true,
+};
 
 // Les deux types de compte proposés après « Créer un compte »
 const ROLES = {
@@ -95,13 +105,15 @@ export default function AuthScreen({ onLoginSuccess }) {
   const [vehicleType, setVehicleType] = useState('Motorcycle');
   const [vehiclePlate, setVehiclePlate] = useState('');
 
-  // KYC Photo Attachments
+  // Photos du dossier : { uri (aperçu), data (photo réduite en base64, null pendant la préparation) }
   const [photos, setPhotos] = useState({
     id_card_recto: null,
     id_card_verso: null,
     vehicle_plate_photo: null,
     vehicle_photo: null,
   });
+  const shrinkerRef = useRef(null);
+  const preparingPhotos = Object.values(photos).some((photo) => photo && !photo.data);
 
   const isRegister = mode === 'register_client' || mode === 'register_courier';
 
@@ -175,28 +187,29 @@ export default function AuthScreen({ onLoginSuccess }) {
     );
   };
 
+  // Photo choisie : aperçu immédiat, puis réduction (1600 px) pour un envoi rapide
+  const keepPhoto = async (fieldKey, asset) => {
+    setPhotos((prev) => ({ ...prev, [fieldKey]: { uri: asset.uri, data: null } }));
+    setUploadError(null);
+
+    const data = await preparePhoto(shrinkerRef.current, asset, { maxSide: 1600, quality: 0.75 });
+    setPhotos((prev) => {
+      if (prev[fieldKey]?.uri !== asset.uri) return prev; // photo reprise entre-temps
+      return { ...prev, [fieldKey]: data ? { uri: asset.uri, data } : null };
+    });
+    if (!data) {
+      Alert.alert('Photo illisible', 'Cette photo n\'a pas pu être préparée. Reprenez-la, s\'il vous plaît.');
+    }
+  };
+
   const captureFromCamera = async (fieldKey) => {
     const granted = await requestCameraPermissions();
     if (!granted) return;
 
     try {
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.6, // Compression optimale pour réseaux mobiles lents
-      });
-
+      const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        setPhotos((prev) => ({
-          ...prev,
-          [fieldKey]: {
-            uri: asset.uri,
-            name: `${fieldKey}_${Date.now()}.jpg`,
-            type: 'image/jpeg',
-          },
-        }));
-        setUploadError(null);
+        keepPhoto(fieldKey, result.assets[0]);
       }
     } catch (err) {
       Alert.alert('Erreur Caméra', 'Impossible d\'ouvrir l\'appareil photo.');
@@ -208,23 +221,9 @@ export default function AuthScreen({ onLoginSuccess }) {
     if (!granted) return;
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.6, // Compression optimale
-      });
-
+      const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        setPhotos((prev) => ({
-          ...prev,
-          [fieldKey]: {
-            uri: asset.uri,
-            name: `${fieldKey}_${Date.now()}.jpg`,
-            type: 'image/jpeg',
-          },
-        }));
-        setUploadError(null);
+        keepPhoto(fieldKey, result.assets[0]);
       }
     } catch (err) {
       Alert.alert('Erreur Galerie', 'Impossible de charger la photo sélectionnée.');
@@ -238,7 +237,7 @@ export default function AuthScreen({ onLoginSuccess }) {
     if (!photos.id_card_recto || !photos.id_card_verso) return false;
     if (!vehiclePlate.trim()) return false;
     if (!photos.vehicle_photo || !photos.vehicle_plate_photo) return false;
-    return true;
+    return !preparingPhotos;
   };
 
   const selectedVehicle = VEHICLES.find((v) => v.value === vehicleType) || VEHICLES[0];
@@ -268,31 +267,21 @@ export default function AuthScreen({ onLoginSuccess }) {
         Alert.alert('Compte créé', 'Bienvenue sur Anggelos !');
         onLoginSuccess(res.user);
       } else if (mode === 'register_courier') {
-        const formData = new FormData();
-        formData.append('name', name);
-        formData.append('email', email);
-        formData.append('phone', phone);
-        formData.append('password', password);
-        formData.append('id_card_type', idCardType);
-        formData.append('id_card_number', idCardNumber.trim());
-        formData.append('vehicle_type', vehicleType);
-        formData.append('vehicle_plate', vehiclePlate.trim());
-
-        // Upload photos mandatory fields
-        if (photos.id_card_recto) {
-          formData.append('id_card_recto', photos.id_card_recto);
-        }
-        if (photos.id_card_verso) {
-          formData.append('id_card_verso', photos.id_card_verso);
-        }
-        if (photos.vehicle_photo) {
-          formData.append('vehicle_photo', photos.vehicle_photo);
-        }
-        if (photos.vehicle_plate_photo) {
-          formData.append('vehicle_plate_photo', photos.vehicle_plate_photo);
-        }
-
-        const res = await authService.registerCourier(formData);
+        // Dossier envoyé en JSON, photos réduites en base64
+        const res = await authService.registerCourier({
+          name,
+          email,
+          phone,
+          password,
+          id_card_type: idCardType,
+          id_card_number: idCardNumber.trim(),
+          vehicle_type: vehicleType,
+          vehicle_plate: vehiclePlate.trim(),
+          id_card_recto: photos.id_card_recto.data,
+          id_card_verso: photos.id_card_verso.data,
+          vehicle_photo: photos.vehicle_photo.data,
+          vehicle_plate_photo: photos.vehicle_plate_photo.data,
+        });
         Alert.alert(
           'Dossier envoyé',
           'Votre inscription a bien été reçue. Notre équipe vérifie vos documents avant d\'activer votre compte.'
@@ -321,10 +310,11 @@ export default function AuthScreen({ onLoginSuccess }) {
             {title} {isMandatory && <Text style={styles.mandatoryStar}>*</Text>}
           </Text>
           {isMandatory && (
-            <View style={[styles.badge, photo ? styles.badgeSuccess : styles.badgeWarning]}>
-              {photo && <Icon name="check" size={9} color="#047857" />}
-              <Text style={[styles.badgeText, photo ? styles.badgeTextSuccess : styles.badgeTextWarning]}>
-                {photo ? 'Reçu' : 'Obligatoire'}
+            <View style={[styles.badge, photo?.data ? styles.badgeSuccess : styles.badgeWarning]}>
+              {photo?.data && <Icon name="check" size={9} color="#047857" />}
+              {photo && !photo.data && <ActivityIndicator size="small" color="#b45309" style={styles.badgeSpinner} />}
+              <Text style={[styles.badgeText, photo?.data ? styles.badgeTextSuccess : styles.badgeTextWarning]}>
+                {photo ? (photo.data ? 'Prête' : 'Préparation…') : 'Obligatoire'}
               </Text>
             </View>
           )}
@@ -385,6 +375,8 @@ export default function AuthScreen({ onLoginSuccess }) {
       ? 'Se connecter'
       : mode === 'register_client'
       ? 'Créer mon compte'
+      : preparingPhotos
+      ? 'Préparation des photos…'
       : isFormValid()
       ? 'Envoyer mon dossier'
       : 'Complétez les champs et photos obligatoires';
@@ -633,15 +625,21 @@ export default function AuthScreen({ onLoginSuccess }) {
   };
 
   return (
-    <ScrollView ref={scrollRef} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      {mode === 'login' && renderLogin()}
-      {mode === 'choose' && renderChooseRole()}
-      {isRegister && renderRegister()}
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        {mode === 'login' && renderLogin()}
+        {mode === 'choose' && renderChooseRole()}
+        {isRegister && renderRegister()}
+      </ScrollView>
+      {mode === 'register_courier' && <PhotoShrinker ref={shrinkerRef} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   container: {
     padding: 20,
     backgroundColor: '#f8fafc',
@@ -959,6 +957,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+  },
+  badgeSpinner: {
+    transform: [{ scale: 0.6 }],
+    width: 12,
+    height: 12,
   },
   badgeWarning: {
     backgroundColor: '#fef3c7',
