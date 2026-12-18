@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\ClientController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +24,18 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::post('/couriers/{id}/approve', [AdminDashboardController::class, 'approveCourier'])->name('couriers.approve');
     Route::post('/couriers/{id}/reject', [AdminDashboardController::class, 'rejectCourier'])->name('couriers.reject');
     Route::get('/deliveries', [AdminDashboardController::class, 'deliveries'])->name('deliveries');
+    Route::get('/deliveries/{id}', [AdminDashboardController::class, 'showDelivery'])->name('deliveries.show');
+
+    // Clients inscrits
+    Route::get('/clients', [ClientController::class, 'index'])->name('clients');
+    Route::get('/clients/{id}', [ClientController::class, 'show'])->name('clients.show');
+    Route::post('/clients/{id}/toggle', [ClientController::class, 'toggle'])->name('clients.toggle');
+
+    // Alertes (nouveau client, nouveau livreur à valider)
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read_all');
+    Route::get('/notifications/{id}', [NotificationController::class, 'open'])->name('notifications.open');
     Route::get('/finance', [AdminDashboardController::class, 'finance'])->name('finance');
     Route::post('/payouts/{id}/approve', [AdminDashboardController::class, 'approvePayout'])->name('payouts.approve');
     Route::post('/payouts/{id}/reject', [AdminDashboardController::class, 'rejectPayout'])->name('payouts.reject');

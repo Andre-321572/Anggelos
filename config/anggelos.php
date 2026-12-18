@@ -39,6 +39,21 @@ return [
         ])),
     ],
     'location_max_age_minutes' => 10,
+    // Alertes « nouvelle course » : l'application fermée n'envoie plus de position,
+    // on se fie alors à la dernière position connue pendant ce délai
+    'alert_location_max_age_minutes' => 120,
+
+    /*
+    | Itinéraire par la route affiché sur les cartes (service OSRM, données
+    | OpenStreetMap). Le serveur public gratuit suffit au démarrage ; pour un
+    | fort trafic, installer son propre OSRM et mettre son adresse ici.
+    */
+    'routing' => [
+        'url' => env('ANGGELOS_ROUTING_URL', 'https://router.project-osrm.org'),
+        'cache_hours' => 12,
+        // Au-delà, la demande est refusée (pas d'itinéraire entre deux pays)
+        'max_distance_km' => 300,
+    ],
 
     /*
     | Clé secrète (32 caractères minimum) permettant au déploiement GitHub de

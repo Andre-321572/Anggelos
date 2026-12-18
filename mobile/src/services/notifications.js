@@ -114,3 +114,25 @@ export function useNewOrderListener(onNewOrder) {
     };
   }, []);
 }
+
+/**
+ * Sonnerie « nouvelle course » déclenchée par l'application ouverte (notification
+ * locale sur le canal des courses : son course.wav et vibration). Fonctionne sans
+ * Firebase. Renvoie false si le module d'alertes est absent de l'APK installé.
+ */
+export async function presentNewOrderAlert(title, body) {
+  const Notifications = getNotifications();
+  if (!Notifications) return false;
+
+  try {
+    await createChannels(Notifications);
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, sound: 'course.wav', data: { type: 'new_order' } },
+      trigger: Platform.OS === 'android' ? { channelId: CHANNEL_NEW_ORDERS } : null,
+    });
+    return true;
+  } catch (e) {
+    console.log('Alerte locale impossible', e?.message);
+    return false;
+  }
+}

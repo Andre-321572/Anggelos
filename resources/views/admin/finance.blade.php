@@ -18,7 +18,7 @@
     <!-- Key Financial Metrics Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <!-- Card 1: Total Platform Commissions -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xl border border-emerald-100 shrink-0">
                 <i class="fa-solid fa-sack-dollar"></i>
             </div>
@@ -29,7 +29,7 @@
         </div>
 
         <!-- Card 2: Total Payouts Executed -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xl border border-blue-100 shrink-0">
                 <i class="fa-solid fa-money-bill-transfer"></i>
             </div>
@@ -40,7 +40,7 @@
         </div>
 
         <!-- Card 3: Pending Payouts Count -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-xl border border-amber-100 shrink-0">
                 <i class="fa-solid fa-clock-rotate-left"></i>
             </div>
@@ -51,7 +51,7 @@
         </div>
 
         <!-- Card 4: Pending Payout Amount -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-xl border border-purple-100 shrink-0">
                 <i class="fa-solid fa-hand-holding-dollar"></i>
             </div>
@@ -63,7 +63,7 @@
     </div>
 
     <!-- Payout Requests Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-4 p-6">
+    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden space-y-4 p-6">
         <div class="flex items-center justify-between">
             <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
                 <i class="fa-solid fa-list-check text-emerald-600"></i>
@@ -168,7 +168,7 @@
 
 <!-- Rejection Modal -->
 <div id="rejectPayoutModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full space-y-5">
+    <div class="bg-white p-6 border border-slate-200 shadow-2xl max-w-md w-full space-y-5">
         <h3 class="text-lg font-bold text-slate-900">Motif du Refus de Virement</h3>
         <p class="text-xs text-slate-500 font-medium">Le montant sera immédiatement recrédité sur le portefeuille du livreur.</p>
 

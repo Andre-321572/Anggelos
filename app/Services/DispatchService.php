@@ -112,7 +112,8 @@ class DispatchService
         }
 
         $radius = $this->radiusKm();
-        $maxAge = now()->subMinutes((int) config('anggelos.location_max_age_minutes', 10));
+        // Application fermée : plus de position envoyée, on garde la dernière connue
+        $maxAge = now()->subMinutes((int) config('anggelos.alert_location_max_age_minutes', 120));
         [$latDelta, $lngDelta] = $this->boundingBox($delivery->pickup_latitude, $radius);
 
         $profiles = $query
@@ -128,6 +129,101 @@ class DispatchService
             ) <= $radius);
 
         return $this->tokensOf($profiles);
+    }
+
+    /**
+     * Diagnostic pour l'administration : pour une course, chaque livreur validé avec
+     * les raisons pour lesquelles il ne la voit pas (vide = il la voit dans l'application),
+     * et s'il recevrait une alerte sonore sur son téléphone.
+     *
+     * @return Collection<int, array{profile: CourierProfile, distance_km: ?float, location_minutes: ?int,
+     *                     reasons: string[], sees: bool, alert: bool}>
+     */
+    public function diagnose(Delivery $delivery): Collection
+    {
+        $radius = $this->radiusKm();
+        $citywide = Vehicles::isCitywide($delivery->vehicle_type);
+        $freshMinutes = (int) config('anggelos.location_max_age_minutes', 10);
+        $alertMinutes = (int) config('anggelos.alert_location_max_age_minutes', 120);
+
+        // Livreur → code de la course qu'il a en cours
+        $busy = Delivery::whereNotNull('courier_id')
+            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->pluck('tracking_code', 'courier_id');
+
+        return CourierProfile::where('status', 'approved')
+            ->with('user:id,name,phone,is_active,expo_push_token')
+            ->get()
+            ->map(function (CourierProfile $profile) use ($delivery, $radius, $citywide, $freshMinutes, $alertMinutes, $busy) {
+                $located = $profile->current_latitude !== null && $profile->current_longitude !== null;
+                $distance = $located ? round(self::distanceKm(
+                    (float) $profile->current_latitude,
+                    (float) $profile->current_longitude,
+                    (float) $delivery->pickup_latitude,
+                    (float) $delivery->pickup_longitude
+                ), 2) : null;
+                $minutes = $profile->last_location_updated_at
+                    ? (int) $profile->last_location_updated_at->diffInMinutes(now(), true)
+                    : null;
+
+                $reasons = [];
+                if ($profile->user && !$profile->user->is_active) {
+                    $reasons[] = 'Compte désactivé';
+                }
+                if ($profile->vehicle_type !== $delivery->vehicle_type) {
+                    $reasons[] = 'Véhicule différent : ' . Vehicles::label($profile->vehicle_type)
+                        . ' (course : ' . Vehicles::label($delivery->vehicle_type) . ')';
+                }
+                if (!$profile->is_online) {
+                    $reasons[] = 'Hors ligne';
+                }
+                $busyCode = $busy->get($profile->user_id);
+                if ($busyCode && $busyCode !== $delivery->tracking_code) {
+                    $reasons[] = 'Déjà en course (' . $busyCode . ')';
+                }
+
+                $tooFar = !$citywide && $distance !== null && $distance > $radius;
+                if (!$citywide) {
+                    if (!$located || $minutes === null) {
+                        $reasons[] = 'Position GPS inconnue';
+                    } elseif ($minutes > $freshMinutes) {
+                        $reasons[] = 'Application fermée ou localisation coupée (position d\'il y a ' . self::minutesLabel($minutes) . ')';
+                    }
+                    if ($tooFar) {
+                        $reasons[] = 'Trop loin du départ (' . number_format($distance, 1, ',', ' ') . ' km, rayon ' . number_format($radius, 1, ',', ' ') . ' km)';
+                    }
+                }
+
+                $sees = empty($reasons);
+
+                // Alerte sonore (application fermée) : jeton du téléphone, et dernière position récente pour les rayons
+                $alertBlockers = array_filter($reasons, fn (string $r) => !str_starts_with($r, 'Application fermée'));
+                $alertPosition = $citywide || ($located && $minutes !== null && $minutes <= $alertMinutes && !$tooFar);
+                $alert = empty($alertBlockers) && $alertPosition && !empty($profile->user?->expo_push_token);
+
+                return [
+                    'profile' => $profile,
+                    'distance_km' => $distance,
+                    'location_minutes' => $minutes,
+                    'reasons' => $reasons,
+                    'sees' => $sees,
+                    'alert' => $alert,
+                ];
+            })
+            ->sortBy(fn (array $row) => [$row['sees'] ? 0 : 1, count($row['reasons']), $row['distance_km'] ?? PHP_FLOAT_MAX])
+            ->values();
+    }
+
+    private static function minutesLabel(int $minutes): string
+    {
+        if ($minutes < 60) {
+            return $minutes . ' min';
+        }
+        if ($minutes < 1440) {
+            return intdiv($minutes, 60) . ' h';
+        }
+
+        return intdiv($minutes, 1440) . ' j';
     }
 
     /**

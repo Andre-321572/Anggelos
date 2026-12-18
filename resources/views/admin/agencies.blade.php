@@ -20,7 +20,7 @@
     </div>
 
     <!-- Agencies Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
         @if($agencies->isEmpty())
             <div class="p-12 text-center text-slate-500 space-y-3 bg-slate-50">
                 <i class="fa-solid fa-building text-4xl text-slate-400"></i>
@@ -91,7 +91,7 @@
 
 <!-- New Agency Modal -->
 <div id="newAgencyModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <div class="bg-white max-w-md w-full p-6 shadow-2xl space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="font-extrabold text-lg text-slate-900">Créer une Agence Partenaire</h3>
             <button onclick="document.getElementById('newAgencyModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">

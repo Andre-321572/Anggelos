@@ -20,10 +20,24 @@
     </div>
 
     <!-- Stats Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+
+        <!-- Clients inscrits -->
+        <a href="{{ route('admin.clients') }}" class="bg-white p-5 border border-slate-200 shadow-sm hover:border-sky-300 transition block">
+            <div class="flex items-center justify-between">
+                <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Clients Inscrits</span>
+                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center">
+                    <i class="fa-solid fa-users text-lg font-bold"></i>
+                </div>
+            </div>
+            <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-3xl font-black text-slate-900">{{ $stats['total_clients'] }}</span>
+                <span class="text-xs text-sky-600 font-semibold">+{{ $stats['new_clients_week'] }} en 7 jours</span>
+            </div>
+        </a>
         
         <!-- Total Livraisons -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Total Livraisons</span>
                 <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center">
@@ -37,7 +51,7 @@
         </div>
 
         <!-- Livraisons En Cours -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Livraisons Actives</span>
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
@@ -51,7 +65,7 @@
         </div>
 
         <!-- Livreurs Valides & En Ligne -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Livreurs En Ligne</span>
                 <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center">
@@ -65,7 +79,7 @@
         </div>
 
         <!-- Chiffre d'Affaires -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="bg-white p-5 border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Revenu Total (Frais)</span>
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
@@ -79,7 +93,7 @@
     </div>
 
     <!-- Interactive Leaflet Map Section -->
-    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+    <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
         <div class="flex items-center justify-between">
             <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
                 <i class="fa-solid fa-map-location-dot text-blue-600"></i>
@@ -91,14 +105,48 @@
             </span>
         </div>
         
-        <div id="liveMap" class="w-full h-[400px] rounded-xl border border-slate-200 z-10 shadow-inner"></div>
+        <div id="liveMap" class="w-full h-[400px] border border-slate-200 z-10 shadow-inner"></div>
     </div>
 
-    <!-- Grid 2 Columns: Pending KYC Couriers & Recent Deliveries -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- Livreurs à valider, nouveaux clients, livraisons récentes -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
+
+        <!-- Derniers clients inscrits -->
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                    <i class="fa-solid fa-user-plus text-sky-600"></i>
+                    <span>Derniers Clients Inscrits</span>
+                </h2>
+                <a href="{{ route('admin.clients') }}" class="text-xs font-bold text-blue-600 hover:underline">Voir tout</a>
+            </div>
+
+            @if($recentClients->isEmpty())
+                <div class="p-8 text-center text-slate-500 bg-slate-50 border border-slate-200">
+                    <p class="text-sm font-medium">Aucun client inscrit pour le moment.</p>
+                </div>
+            @else
+                <div class="divide-y divide-slate-100">
+                    @foreach($recentClients as $client)
+                        <a href="{{ route('admin.clients.show', $client->id) }}" class="py-3 flex items-center justify-between hover:bg-slate-50 -mx-2 px-2">
+                            <div class="flex items-center space-x-3 min-w-0">
+                                <div class="w-10 h-10 rounded-full bg-sky-50 text-sky-700 font-bold border border-sky-100 flex items-center justify-center shrink-0">
+                                    {{ mb_strtoupper(mb_substr($client->name, 0, 1)) }}
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-bold text-slate-900 truncate">{{ $client->name }}</p>
+                                    <p class="text-xs text-slate-500 font-medium">{{ $client->phone }} &bull; {{ $client->deliveries_count }} course(s)</p>
+                                </div>
+                            </div>
+                            <span class="text-xs text-slate-500 shrink-0 ml-2">{{ $client->created_at?->locale('fr')->diffForHumans() }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+        </div>
         
         <!-- Pending KYC Approval Section -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
                     <i class="fa-solid fa-id-card text-amber-500"></i>
@@ -135,7 +183,7 @@
         </div>
 
         <!-- Recent Deliveries Section -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
                     <i class="fa-solid fa-clock-rotate-left text-blue-600"></i>

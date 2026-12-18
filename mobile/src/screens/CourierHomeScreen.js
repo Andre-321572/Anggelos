@@ -11,11 +11,13 @@ import {
   ActivityIndicator,
   ScrollView,
   RefreshControl,
+  DeviceEventEmitter,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { courierService } from '../services/api';
 import { LOCATION_STATUS_TEXT } from '../services/courierLocation';
 import { useNewOrderListener } from '../services/notifications';
+import { NEW_ORDERS_EVENT } from '../services/orderWatcher';
 import Icon from '../components/Icon';
 import StatusBarBlue from '../components/StatusBarBlue';
 import { colors, common, shadow } from '../theme';
@@ -123,6 +125,15 @@ export default function CourierHomeScreen({
     if (tabRef.current === 'available') loadData({ silent: true });
     else setTab('available');
   });
+
+  // Course repérée par la surveillance de l'application (bandeau touché : on ouvre la liste)
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(NEW_ORDERS_EVENT, ({ show } = {}) => {
+      if (tabRef.current === 'available') loadData({ silent: true });
+      else if (show) setTab('available');
+    });
+    return () => subscription.remove();
+  }, []);
 
   const handleRejectOrder = (id) => {
     const next = [id, ...dismissed.filter((d) => d !== id)].slice(0, DISMISSED_MAX);
@@ -655,7 +666,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 10,
     padding: 12,
-    borderRadius: 12,
     backgroundColor: colors.warningSoft,
   },
   warningText: {
@@ -746,7 +756,6 @@ const styles = StyleSheet.create({
   },
   route: {
     backgroundColor: colors.input,
-    borderRadius: 12,
     padding: 12,
   },
   routeRow: {
@@ -910,7 +919,6 @@ const styles = StyleSheet.create({
   },
   balanceCard: {
     backgroundColor: colors.primary,
-    borderRadius: 18,
     padding: 20,
     ...shadow,
   },

@@ -165,6 +165,9 @@ class DeliveryChatTest extends TestCase
 
     public function test_an_in_app_call_is_set_up_answered_and_logged(): void
     {
+        // Horloge figée : la durée mesurée ne dépend pas du passage à la seconde suivante
+        $this->freezeSecond();
+
         $call = $this->actingAs($this->courier, 'sanctum')
             ->postJson("/api/v1/deliveries/{$this->delivery->id}/calls", ['offer' => 'v=0 offre'])
             ->assertCreated()

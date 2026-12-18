@@ -169,7 +169,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 170,
     maxHeight: 280,
-    borderRadius: 16,
     borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: LINE,
@@ -217,7 +216,6 @@ const styles = StyleSheet.create({
   ratingBox: {
     alignItems: 'center',
     backgroundColor: colors.card,
-    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: 14,

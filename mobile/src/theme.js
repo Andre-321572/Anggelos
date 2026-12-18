@@ -49,7 +49,6 @@ export const common = {
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.border,

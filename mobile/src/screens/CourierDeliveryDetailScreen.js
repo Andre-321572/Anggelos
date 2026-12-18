@@ -722,7 +722,6 @@ const styles = StyleSheet.create({
   },
   mapContainer: {
     height: 190,
-    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
@@ -870,7 +869,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
     padding: 10,
-    borderRadius: 10,
     backgroundColor: colors.bg,
   },
   noteText: {
@@ -914,7 +912,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    borderRadius: 12,
     backgroundColor: colors.primarySoft,
     marginTop: 4,
   },
@@ -960,7 +957,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 12,
-    borderRadius: 12,
     backgroundColor: colors.warningSoft,
   },
   pendingText: {
@@ -1017,7 +1013,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
     padding: 10,
-    borderRadius: 10,
     backgroundColor: colors.successSoft,
   },
   signedText: {

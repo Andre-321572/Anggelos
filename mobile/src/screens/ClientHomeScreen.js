@@ -562,7 +562,6 @@ const styles = StyleSheet.create({
   serviceCard: {
     flex: 1,
     padding: 14,
-    borderRadius: 16,
     backgroundColor: colors.card,
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -603,7 +602,6 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
     marginBottom: 14,
-    borderRadius: 14,
     backgroundColor: colors.primarySoft,
   },
   movingInfoText: {
@@ -625,7 +623,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingVertical: 14,
-    borderRadius: 14,
     backgroundColor: colors.input,
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -665,7 +662,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 13,
-    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.card,

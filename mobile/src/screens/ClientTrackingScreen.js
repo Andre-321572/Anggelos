@@ -402,7 +402,6 @@ const styles = StyleSheet.create({
   },
   mapContainer: {
     height: 230,
-    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
@@ -443,7 +442,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 14,
-    borderRadius: 14,
     marginBottom: 12,
   },
   statusText: {

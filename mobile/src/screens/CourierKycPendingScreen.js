@@ -112,7 +112,6 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: '#e8f0fe',
     padding: 14,
-    borderRadius: 14,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: '#c7d8f8',
@@ -127,7 +126,6 @@ const styles = StyleSheet.create({
   reasonCard: {
     backgroundColor: '#fef2f2',
     padding: 14,
-    borderRadius: 14,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: '#fecaca',

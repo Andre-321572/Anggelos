@@ -6,6 +6,7 @@ use App\Support\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\User;
+use App\Notifications\AdminAlert;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +35,9 @@ class AuthController extends Controller
         ]);
 
         $token = $user->createToken('anggelos_client_token')->plainTextToken;
+
+        // L'administration est prévenue de chaque nouveau client
+        AdminAlert::toAdmins(AdminAlert::newClient($user));
 
         return response()->json([
             'message' => 'Compte client créé avec succès',
@@ -101,6 +105,9 @@ class AuthController extends Controller
         ]);
 
         $token = $user->createToken('anggelos_courier_token')->plainTextToken;
+
+        // Dossier à vérifier : l'administration est prévenue
+        AdminAlert::toAdmins(AdminAlert::newCourier($user->setRelation('courierProfile', $profile)));
 
         return response()->json([
             'message' => 'Inscription enregistrée. Votre dossier KYC complet (Recto/Verso ID, Plaque & Engin) est en attente de validation par l\'administration.',

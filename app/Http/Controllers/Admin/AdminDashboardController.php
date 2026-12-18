@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\Delivery;
 use App\Models\User;
+use App\Notifications\AdminAlert;
+use App\Services\DispatchService;
 use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -58,7 +60,15 @@ class AdminDashboardController extends Controller
             'approved_couriers' => CourierProfile::where('status', 'approved')->count(),
             'online_couriers' => CourierProfile::where('status', 'approved')->where('is_online', true)->count(),
             'total_revenue' => Delivery::where('status', 'delivered')->sum('delivery_fee'),
+            'total_clients' => User::where('role', 'client')->count(),
+            'new_clients_week' => User::where('role', 'client')->where('created_at', '>=', now()->subDays(7))->count(),
         ];
+
+        $recentClients = User::where('role', 'client')
+            ->withCount('clientDeliveries as deliveries_count')
+            ->orderByDesc('created_at')
+            ->take(6)
+            ->get();
 
         $pendingCouriers = CourierProfile::where('status', 'pending')->with('user')->take(5)->get();
         $recentDeliveries = Delivery::with(['client', 'courier'])->orderBy('created_at', 'desc')->take(10)->get();
@@ -69,7 +79,7 @@ class AdminDashboardController extends Controller
             ->with('user:id,name,phone')
             ->get();
 
-        return view('admin.dashboard', compact('stats', 'pendingCouriers', 'recentDeliveries', 'onlineCouriersLocations'));
+        return view('admin.dashboard', compact('stats', 'pendingCouriers', 'recentDeliveries', 'onlineCouriersLocations', 'recentClients'));
     }
 
     public function couriers(Request $request)
@@ -107,6 +117,14 @@ class AdminDashboardController extends Controller
             ->whereNotNull('rating')
             ->selectRaw('AVG(rating) as average, COUNT(*) as total')
             ->first();
+
+        // Dossier ouvert : l'alerte « nouveau livreur » correspondante est lue
+        $url = route('admin.couriers.show', $courier->id, false);
+        request()->user()?->unreadNotifications()
+            ->where('type', AdminAlert::class)
+            ->get()
+            ->filter(fn ($notification) => ($notification->data['url'] ?? null) === $url)
+            ->each->markAsRead();
 
         return view('admin.courier_detail', compact('courier', 'rating'));
     }
@@ -168,6 +186,20 @@ class AdminDashboardController extends Controller
         $deliveries = $query->orderBy('created_at', 'desc')->paginate(15);
 
         return view('admin.deliveries', compact('deliveries', 'status'));
+    }
+
+    /**
+     * Détail d'une course. En attente : quels livreurs la voient, et pourquoi
+     * les autres ne la voient pas (véhicule, hors ligne, position, distance…).
+     */
+    public function showDelivery($id, DispatchService $dispatch)
+    {
+        $delivery = Delivery::with(['client', 'courier', 'logs' => fn ($q) => $q->orderBy('created_at')])->findOrFail($id);
+
+        $diagnosis = $delivery->status === 'pending' ? $dispatch->diagnose($delivery) : collect();
+        $radius = $dispatch->radiusKm();
+
+        return view('admin.delivery_detail', compact('delivery', 'diagnosis', 'radius'));
     }
 
     public function finance(Request $request)

@@ -12,7 +12,7 @@
     </div>
 
     <!-- Pricing Settings Card -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 max-w-3xl">
+    <div class="bg-white border border-slate-200 shadow-sm p-6 max-w-3xl">
         <form action="{{ route('admin.pricing.update') }}" method="POST" class="space-y-6">
             @csrf
 

@@ -24,7 +24,7 @@
     </div>
 
     <!-- Courier Summary Header Card -->
-    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div class="bg-white p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div class="flex items-center space-x-4">
             <div class="w-16 h-16 rounded-2xl bg-blue-600 flex items-center justify-center text-white font-black text-2xl shadow-md">
                 {{ strtoupper(substr($courier->user->name, 0, 1)) }}
@@ -81,7 +81,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
         
         <!-- Card 1: ID Card Recto -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
@@ -103,7 +103,7 @@
         </div>
 
         <!-- Card 2: ID Card Verso -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
@@ -125,7 +125,7 @@
         </div>
 
         <!-- Card 3: Photo de la Plaque -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
@@ -147,7 +147,7 @@
         </div>
 
         <!-- Card 4: Photo d'ensemble du Véhicule -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="bg-white p-6 border border-slate-200 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
@@ -174,7 +174,7 @@
 
 <!-- Rejection Reason Modal -->
 <div id="rejectModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full space-y-5">
+    <div class="bg-white p-6 border border-slate-200 shadow-2xl max-w-md w-full space-y-5">
         <h3 class="text-lg font-bold text-slate-900">Motif du Rejet KYC</h3>
         <p class="text-xs text-slate-500 font-medium">Indiquez la raison du refus (ex: Photo d'identité floue, document expiré).</p>
 

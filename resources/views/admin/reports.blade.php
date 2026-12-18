@@ -35,25 +35,25 @@
 
     <!-- Metrics Cards Grid -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white border border-slate-200 p-5 shadow-sm space-y-2">
             <p class="text-xs font-extrabold uppercase text-slate-500">Volume Livraisons</p>
             <p class="text-3xl font-black text-slate-900">{{ $totalVolume }}</p>
             <p class="text-xs text-slate-500 font-medium">Courses terminées</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white border border-slate-200 p-5 shadow-sm space-y-2">
             <p class="text-xs font-extrabold uppercase text-blue-600">Chiffre d'Affaires Brut</p>
             <p class="text-3xl font-black text-blue-700">{{ number_format($totalTurnover, 0, ',', ' ') }} <span class="text-sm font-normal text-slate-500">FCFA</span></p>
             <p class="text-xs text-slate-500 font-medium">Valeur totale des courses</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-emerald-200 bg-emerald-50/30 p-5 shadow-sm space-y-2">
+        <div class="bg-white border border-emerald-200 bg-emerald-50/30 p-5 shadow-sm space-y-2">
             <p class="text-xs font-extrabold uppercase text-emerald-700">Commission Plateforme (15%)</p>
             <p class="text-3xl font-black text-emerald-700">{{ number_format($platformCommission, 0, ',', ' ') }} <span class="text-sm font-normal text-emerald-600">FCFA</span></p>
             <p class="text-xs text-emerald-600 font-medium">Revenu net Anggelos</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-amber-200 bg-amber-50/30 p-5 shadow-sm space-y-2">
+        <div class="bg-white border border-amber-200 bg-amber-50/30 p-5 shadow-sm space-y-2">
             <p class="text-xs font-extrabold uppercase text-amber-700">Cash Collecté (COD)</p>
             <p class="text-3xl font-black text-amber-700">{{ number_format($totalCodCollected, 0, ',', ' ') }} <span class="text-sm font-normal text-amber-600">FCFA</span></p>
             <p class="text-xs text-amber-600 font-medium">Espèces perçues par les livreurs</p>

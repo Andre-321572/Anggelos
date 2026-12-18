@@ -36,7 +36,7 @@
     </div>
 
     <!-- Couriers Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
         @if($couriers->isEmpty())
             <div class="p-12 text-center text-slate-500 space-y-3 bg-slate-50">
                 <i class="fa-solid fa-folder-open text-4xl text-slate-400"></i>

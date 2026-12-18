@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DeliveryChatController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\MerchantApiController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\RouteController;
 use App\Http\Controllers\DeployController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/chat/audio/{message}/{token}', [DeliveryChatController::class, 'audio'])
         ->middleware('throttle:120,1')
         ->name('chat.audio');
+
+    // Itinéraire par la route pour les cartes (appelé depuis la carte, sans jeton)
+    Route::get('/route', [RouteController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('route.show');
 
     // Authentification publique (limitée contre le brute force)
     Route::middleware('throttle:auth')->group(function () {

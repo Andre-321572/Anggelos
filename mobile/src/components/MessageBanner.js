@@ -6,8 +6,9 @@ import { colors, shadow } from '../theme';
 const VISIBLE_MS = 6000;
 
 /**
- * Bandeau « nouveau message » en haut de l'écran, quel que soit l'écran ouvert.
- * banner : { key, from, preview } ; onOpen : ouvrir la discussion ; onHide : bandeau fermé
+ * Bandeau d'alerte en haut de l'écran, quel que soit l'écran ouvert
+ * (nouveau message, nouvelle course…).
+ * banner : { key, from, preview, kind?: 'message' | 'order', action? } ; onOpen ; onHide
  */
 export default function MessageBanner({ banner, onOpen, onHide }) {
   const slide = useRef(new Animated.Value(0)).current;
@@ -23,14 +24,18 @@ export default function MessageBanner({ banner, onOpen, onHide }) {
   if (!banner) return null;
 
   const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [-120, 0] });
-  // Appel manqué ou refusé inscrit dans la discussion
+  // Appel manqué ou refusé inscrit dans la discussion, ou nouvelle course
   const isCall = /^appel (manqué|refusé)/i.test(banner.preview || '');
+  const isOrder = banner.kind === 'order';
+  const accent = isOrder ? colors.success : isCall ? colors.danger : colors.primary;
+  const soft = isOrder ? colors.successSoft : isCall ? colors.dangerSoft : colors.primarySoft;
+  const icon = banner.icon || (isOrder ? 'box' : isCall ? 'phone-slash' : 'comment-dots');
 
   return (
     <Animated.View style={[styles.wrap, { transform: [{ translateY }] }]}>
-      <TouchableOpacity style={styles.banner} onPress={onOpen} activeOpacity={0.85}>
-        <View style={[styles.icon, isCall && { backgroundColor: colors.dangerSoft }]}>
-          <Icon name={isCall ? 'phone-slash' : 'comment-dots'} size={16} color={isCall ? colors.danger : colors.primary} />
+      <TouchableOpacity style={[styles.banner, { borderLeftColor: accent }]} onPress={onOpen} activeOpacity={0.85}>
+        <View style={[styles.icon, { backgroundColor: soft }]}>
+          <Icon name={icon} size={16} color={accent} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.from} numberOfLines={1}>
@@ -40,7 +45,7 @@ export default function MessageBanner({ banner, onOpen, onHide }) {
             {banner.preview || 'Nouveau message'}
           </Text>
         </View>
-        <Text style={styles.open}>Ouvrir</Text>
+        <Text style={[styles.open, { color: accent }]}>{banner.action || 'Ouvrir'}</Text>
         <TouchableOpacity onPress={onHide} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Fermer">
           <Icon name="times" size={13} color={colors.textSoft} />
         </TouchableOpacity>
@@ -59,11 +64,11 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   banner: {
+    borderLeftWidth: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.card,
-    borderRadius: 16,
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,

@@ -9,7 +9,7 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex items-center justify-center p-4 font-sans">
     
-    <div class="w-full max-w-md p-8 rounded-2xl bg-white border border-slate-200 shadow-xl">
+    <div class="w-full max-w-md p-8 bg-white border border-slate-200 shadow-xl">
         
         <div class="text-center mb-8">
             <div class="w-24 h-24 rounded-2xl bg-blue-50 border border-blue-100 p-2 flex items-center justify-center mx-auto mb-4 shadow-sm">

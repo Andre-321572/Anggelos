@@ -12,6 +12,7 @@ import {
 import { WebView } from 'react-native-webview';
 import { LOME_CENTER, MAP_ORIGIN, getCurrentPosition, reverseGeocode, searchPlaces } from '../services/geo';
 import Icon from './Icon';
+import { ROUTING_JS } from './mapRouting';
 import { colors } from '../theme';
 
 // Textes des deux points, selon le service (colis ou déménagement)
@@ -263,6 +264,7 @@ function buildMapHtml(center) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <meta charset="utf-8" />
   <style>html, body, #map { height: 100%; margin: 0; padding: 0; background: #e2e8f0; }</style>
 </head>
 <body>
@@ -274,9 +276,17 @@ function buildMapHtml(center) {
       attribution: '&copy; OpenStreetMap'
     }).addTo(map);
 
+    ${ROUTING_JS}
+
+    // Départ et arrivée toujours au-dessus de l'itinéraire
+    map.createPane('points');
+    map.getPane('points').style.zIndex = 450;
+
     var markers = { pickup: null, dropoff: null };
     var colors = { pickup: '${colors.pickup}', dropoff: '${colors.dropoff}' };
-    var line = null;
+    var line = null;       // trait droit discret en attendant l'itinéraire (ou s'il est indisponible)
+    var route = createRouteLayer(map, { color: '${colors.primary}', weight: 5 });
+    var routeRequest = 0;  // seule la dernière demande d'itinéraire compte
 
     function send(message) {
       if (window.ReactNativeWebView) {
@@ -294,19 +304,29 @@ function buildMapHtml(center) {
         var p = points[key];
         if (p) {
           markers[key] = L.circleMarker([p.latitude, p.longitude], {
-            radius: 11, color: '#ffffff', weight: 3, fillColor: colors[key], fillOpacity: 1
+            pane: 'points', radius: 11, color: '#ffffff', weight: 3, fillColor: colors[key], fillOpacity: 1
           }).addTo(map);
         }
       });
 
       if (line) { map.removeLayer(line); line = null; }
+      route.set([]);
+      var request = ++routeRequest;
 
       if (points.pickup && points.dropoff) {
-        line = L.polyline([
-          [points.pickup.latitude, points.pickup.longitude],
-          [points.dropoff.latitude, points.dropoff.longitude]
-        ], { color: '${colors.primary}', weight: 3, dashArray: '6 8' }).addTo(map);
+        var a = [points.pickup.latitude, points.pickup.longitude];
+        var b = [points.dropoff.latitude, points.dropoff.longitude];
+        line = L.polyline([a, b], { color: '#94a3b8', weight: 3, opacity: 0.9, interactive: false }).addTo(map);
         map.fitBounds(line.getBounds(), { padding: [40, 40], maxZoom: 16 });
+
+        // Itinéraire par la route entre les deux points
+        fetchRoute(a, b).then(function (r) {
+          if (!r || request !== routeRequest) return;
+          if (line) { map.removeLayer(line); line = null; }
+          route.set(r.coordinates);
+          map.fitBounds(route.bounds(), { padding: [40, 40], maxZoom: 16 });
+          send({ type: 'route', distanceKm: r.distance_km, durationMin: r.duration_min });
+        });
       } else if (points.pickup || points.dropoff) {
         var q = points.pickup || points.dropoff;
         map.setView([q.latitude, q.longitude], Math.max(map.getZoom(), 15));
@@ -325,7 +345,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.input,
-    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: colors.border,
     padding: 12,
@@ -396,7 +415,6 @@ const styles = StyleSheet.create({
   },
   results: {
     backgroundColor: colors.card,
-    borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
     marginTop: 6,
@@ -426,7 +444,6 @@ const styles = StyleSheet.create({
   },
   mapBox: {
     height: 260,
-    borderRadius: 14,
     overflow: 'hidden',
     marginTop: 10,
     borderWidth: 1,

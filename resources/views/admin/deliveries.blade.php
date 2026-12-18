@@ -34,7 +34,7 @@
     </div>
 
     <!-- Deliveries Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
         @if($deliveries->isEmpty())
             <div class="p-12 text-center text-slate-500 space-y-3 bg-slate-50">
                 <i class="fa-solid fa-box-open text-4xl text-slate-400"></i>
@@ -59,9 +59,10 @@
                         @foreach($deliveries as $delivery)
                             <tr class="hover:bg-blue-50/50 transition">
                                 <td class="px-6 py-4">
-                                    <span class="font-mono text-xs font-extrabold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
+                                    <a href="{{ route('admin.deliveries.show', $delivery->id) }}" class="font-mono text-xs font-extrabold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 hover:bg-blue-100">
                                         {{ $delivery->tracking_code }}
-                                    </span>
+                                    </a>
+                                    <p class="text-[11px] text-slate-500 mt-1.5">{{ $delivery->created_at?->format('d/m/Y H:i') }}</p>
                                 </td>
                                 <td class="px-6 py-4">
                                     <p class="font-bold text-slate-900">{{ $delivery->client->name ?? 'Client Inconnu' }}</p>
@@ -90,6 +91,11 @@
                                         <p class="text-xs text-slate-500">{{ $delivery->courier->phone }}</p>
                                     @else
                                         <span class="text-xs text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">En attente de livreur</span>
+                                        @if($delivery->status === 'pending')
+                                            <a href="{{ route('admin.deliveries.show', $delivery->id) }}" class="block mt-1.5 text-[11px] font-bold text-blue-600 hover:underline">
+                                                <i class="fa-solid fa-stethoscope mr-1"></i>Pourquoi aucun livreur ?
+                                            </a>
+                                        @endif
                                     @endif
                                 </td>
                                 <td class="px-6 py-4">

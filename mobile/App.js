@@ -16,9 +16,11 @@ import MessageBanner from './src/components/MessageBanner';
 import { authService, restoreSession, setAuthToken } from './src/services/api';
 import { useCourierLocationSharing } from './src/services/courierLocation';
 import { useAutoUpdate } from './src/services/autoUpdate';
-import { registerForPushNotifications } from './src/services/notifications';
+import { presentNewOrderAlert, registerForPushNotifications } from './src/services/notifications';
 import { useChatInbox } from './src/services/chatInbox';
+import { showAvailableOrders, useNewOrderWatcher } from './src/services/orderWatcher';
 import { vibrate } from './src/utils/device';
+import { formatFcfa, vehicleLabel } from './src/utils/labels';
 
 // Parcours d'accueil déjà vu sur ce téléphone
 const ONBOARDING_KEY = 'anggelos_onboarding_done';
@@ -85,6 +87,31 @@ export default function App() {
       vibrate(250);
     }
   }, [inbox]);
+
+  // Nouvelle course proche pour le livreur en ligne et libre : sonnerie, vibration et bandeau,
+  // quel que soit l'écran ouvert (l'application doit être ouverte tant que Firebase n'est pas installé)
+  useNewOrderWatcher(isApprovedCourier && courierOnline && !selectedDeliveryId, (orders) => {
+    const order = orders[0];
+    const distance = order.distance_to_pickup_km != null ? `à ${String(Number(order.distance_to_pickup_km).toFixed(1)).replace('.', ',')} km · ` : '';
+    const title = orders.length > 1 ? `${orders.length} nouvelles courses près de vous` : 'Nouvelle course près de vous';
+    const text = `${distance}${vehicleLabel(order.vehicle_type)} · ${formatFcfa(order.delivery_fee)} · ${order.pickup_address || ''}`;
+    presentNewOrderAlert(title, text).then((rang) => {
+      if (!rang) vibrate([0, 400, 200, 400, 200, 600]);
+    });
+    setBanner({ key: `order-${order.id}`, kind: 'order', from: title, preview: text, action: 'Voir' });
+  });
+
+  const openBanner = () => {
+    if (!banner) return;
+    if (banner.kind === 'order') {
+      // Retour à l'accueil du livreur, sur la liste des courses disponibles
+      setBanner(null);
+      setShowProfile(false);
+      showAvailableOrders(true);
+      return;
+    }
+    openChat(banner.deliveryId);
+  };
 
   const openChat = (deliveryId) => {
     setBanner(null);
@@ -252,10 +279,10 @@ export default function App() {
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       {renderContent()}
 
-      {canChat && (
+      {canChat && !activeCall && (
         <MessageBanner
           banner={banner}
-          onOpen={() => banner && openChat(banner.deliveryId)}
+          onOpen={openBanner}
           onHide={() => setBanner(null)}
         />
       )}

@@ -684,7 +684,6 @@ const styles = StyleSheet.create({
   },
   formCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 20,
     padding: 20,
     borderWidth: 1,
     borderColor: '#e2e8f0',
@@ -798,7 +797,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     backgroundColor: colors.white,
-    borderRadius: 18,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
@@ -929,7 +927,6 @@ const styles = StyleSheet.create({
   },
   photoCard: {
     backgroundColor: '#f8fafc',
-    borderRadius: 14,
     padding: 12,
     marginTop: 12,
     borderWidth: 1,
@@ -983,7 +980,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: '#cbd5e1',
-    borderRadius: 12,
     paddingVertical: 18,
     alignItems: 'center',
     justifyContent: 'center',
@@ -998,7 +994,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   previewContainer: {
-    borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -1043,7 +1038,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fef2f2',
     borderWidth: 1,
     borderColor: '#fecaca',
-    borderRadius: 12,
     padding: 12,
     marginTop: 16,
     alignItems: 'center',
