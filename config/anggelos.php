@@ -6,8 +6,12 @@ return [
     | Application Android téléchargeable depuis la page d'accueil.
     | Soit un chemin sous public/ (déposer le fichier par FTP dans
     | public/downloads/), soit une URL complète (ex. lien de build EAS).
+    |
+    | Par défaut : fichier APK du build EAS 8ffd3857 (profil preview, canal preview).
+    | Expo supprime ce fichier le 1er janvier 2027 : avant cette date, déposer l'APK
+    | dans public/downloads/anggelos.apk et remettre '/downloads/anggelos.apk' ici.
     */
-    'apk_url' => env('ANGGELOS_APK_URL', '/downloads/anggelos.apk'),
+    'apk_url' => env('ANGGELOS_APK_URL', 'https://expo.dev/artifacts/eas/O74vA1s7YTcSkURhAYGih3htHdvXpoYyjRKtsmLCe3U.apk'),
     'apk_version' => env('ANGGELOS_APK_VERSION', '1.0.0'),
 
     /*
