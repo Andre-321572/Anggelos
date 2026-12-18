@@ -45,12 +45,18 @@ class AdminDashboardCompleteTest extends TestCase
                 'per_km_rate_motorcycle' => 400,
                 'base_fee_car' => 3500,
                 'per_km_rate_car' => 600,
+                'base_fee_van' => 5000,
+                'per_km_rate_van' => 800,
+                'base_fee_truck' => 0,
+                'per_km_rate_truck' => 500,
                 'surge_multiplier' => 1.35,
             ]);
 
         $response->assertRedirect('/admin/pricing');
 
         $this::assertEquals('2000', SystemSetting::get('base_fee_motorcycle'));
+        $this::assertEquals('0', SystemSetting::get('base_fee_truck'));
+        $this::assertEquals('500', SystemSetting::get('per_km_rate_truck'));
         $this::assertEquals('1.35', SystemSetting::get('surge_multiplier'));
     }
 

@@ -12,13 +12,16 @@ import {
   ScrollView,
   RefreshControl,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { courierService } from '../services/api';
 import { LOCATION_STATUS_TEXT } from '../services/courierLocation';
+import { useNewOrderListener } from '../services/notifications';
 import Icon from '../components/Icon';
 import StatusBarBlue from '../components/StatusBarBlue';
 import { colors, common, shadow } from '../theme';
 import {
   formatFcfa,
+  isMoving,
   statusColor,
   statusIcon,
   statusLabel,
@@ -31,6 +34,9 @@ const PAYOUT_PROVIDERS = ['Mixx by Yas', 'Moov Money'];
 // Anciens noms d'opérateurs enregistrés avant le changement de marque
 const LEGACY_PROVIDERS = { 'T-Money': 'Mixx by Yas', Flooz: 'Moov Money' };
 const POLL_INTERVAL_MS = 15000;
+// Courses refusées par ce livreur : elles ne lui sont plus affichées
+const DISMISSED_KEY = 'anggelos_dismissed_orders';
+const DISMISSED_MAX = 200;
 
 const TABS = [
   { key: 'available', label: 'Courses', icon: 'box' },
@@ -60,7 +66,8 @@ export default function CourierHomeScreen({
   const [accepting, setAccepting] = useState(null);
   const [tab, setTab] = useState('available'); // 'available', 'my_deliveries', 'wallet'
   const [availableOrders, setAvailableOrders] = useState([]);
-  const [availableInfo, setAvailableInfo] = useState({ message: null, radiusKm: null });
+  const [availableInfo, setAvailableInfo] = useState({ message: null, radiusKm: null, busy: false });
+  const [dismissed, setDismissed] = useState([]);
   const [myDeliveries, setMyDeliveries] = useState([]);
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -80,7 +87,7 @@ export default function CourierHomeScreen({
         const res = await courierService.getAvailableOrders();
         if (tabRef.current !== currentTab) return;
         setAvailableOrders(res.deliveries || []);
-        setAvailableInfo({ message: res.message || null, radiusKm: res.radius_km || null });
+        setAvailableInfo({ message: res.message || null, radiusKm: res.radius_km || null, busy: !!res.busy });
       } else if (currentTab === 'my_deliveries') {
         const res = await courierService.getMyDeliveries();
         if (tabRef.current !== currentTab) return;
@@ -104,6 +111,24 @@ export default function CourierHomeScreen({
   useEffect(() => {
     loadData();
   }, [tab]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(DISMISSED_KEY)
+      .then((raw) => raw && setDismissed(JSON.parse(raw)))
+      .catch(() => {});
+  }, []);
+
+  // Alerte « nouvelle course » : on affiche tout de suite la liste à jour
+  useNewOrderListener(() => {
+    if (tabRef.current === 'available') loadData({ silent: true });
+    else setTab('available');
+  });
+
+  const handleRejectOrder = (id) => {
+    const next = [id, ...dismissed.filter((d) => d !== id)].slice(0, DISMISSED_MAX);
+    setDismissed(next);
+    AsyncStorage.setItem(DISMISSED_KEY, JSON.stringify(next)).catch(() => {});
+  };
 
   // Nouvelles courses proches : actualisation automatique tant que le livreur est en ligne
   useEffect(() => {
@@ -187,10 +212,36 @@ export default function CourierHomeScreen({
   const locationProblem = isOnline ? LOCATION_STATUS_TEXT[location?.status] : null;
   const showLocationWarning = ['denied', 'unavailable', 'error'].includes(location?.status);
   const myVehicle = user?.courier_profile?.vehicle_type;
+  const isMover = isMoving(myVehicle);
+  const visibleOrders = availableOrders.filter((o) => !dismissed.includes(o.id));
   const initial = (user?.name || '?').trim().charAt(0).toUpperCase();
 
   const renderEmpty = () => {
     const isAvailable = tab === 'available';
+
+    // Une course est déjà en cours : pas de nouvelle course avant de l'avoir livrée
+    if (isAvailable && availableInfo.busy) {
+      return (
+        <View style={styles.emptyBox}>
+          <View style={[styles.emptyIcon, { backgroundColor: colors.warningSoft }]}>
+            <Icon name="route" size={24} color={colors.warning} />
+          </View>
+          <Text style={styles.emptyTitle}>Course en cours</Text>
+          <Text style={styles.emptyText}>
+            {availableInfo.message || 'Terminez votre course en cours pour recevoir de nouvelles courses.'}
+          </Text>
+          <TouchableOpacity style={[styles.outlineBtn, { marginTop: 16, paddingHorizontal: 18 }]} onPress={() => setTab('my_deliveries')}>
+            <Text style={styles.outlineBtnText}>Voir ma course en cours</Text>
+            <Icon name="arrow-right" size={12} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    const waitingText = isMover
+      ? 'Les demandes de déménagement de toute la ville apparaîtront ici automatiquement.'
+      : 'Les nouvelles courses proches de vous apparaîtront ici automatiquement.';
+
     return (
       <View style={styles.emptyBox}>
         <View style={styles.emptyIcon}>
@@ -200,15 +251,15 @@ export default function CourierHomeScreen({
           {isAvailable ? (isOnline ? 'Aucune course pour le moment' : 'Vous êtes hors ligne') : 'Aucune course acceptée'}
         </Text>
         <Text style={styles.emptyText}>
-          {isAvailable
-            ? availableInfo.message || 'Les nouvelles courses proches de vous apparaîtront ici automatiquement.'
-            : 'Les courses que vous acceptez apparaîtront ici.'}
+          {isAvailable ? availableInfo.message || waitingText : 'Les courses que vous acceptez apparaîtront ici.'}
         </Text>
       </View>
     );
   };
 
-  const renderOrder = ({ item }) => (
+  const renderOrder = ({ item }) => {
+    const move = isMoving(item.vehicle_type);
+    return (
     <View style={styles.orderCard}>
       <View style={styles.orderTop}>
         <View>
@@ -216,7 +267,9 @@ export default function CourierHomeScreen({
           {tab === 'available' ? (
             <View style={styles.metaRow}>
               <Icon name="location-arrow" size={11} color={colors.primary} />
-              <Text style={styles.metaText}>à {item.distance_to_pickup_km} km de vous</Text>
+              <Text style={styles.metaText}>
+                {item.distance_to_pickup_km != null ? `à ${item.distance_to_pickup_km} km de vous` : 'Dans votre ville'}
+              </Text>
             </View>
           ) : (
             <View style={[styles.statusBadge, { backgroundColor: statusSoft(item.status) }]}>
@@ -232,7 +285,7 @@ export default function CourierHomeScreen({
         <View style={styles.routeRow}>
           <Icon name="circle" size={10} color={colors.pickup} style={styles.routeIcon} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.routeLabel}>Ramassage</Text>
+            <Text style={styles.routeLabel}>{move ? 'Chargement' : 'Ramassage'}</Text>
             <Text style={styles.routeText} numberOfLines={2}>{item.pickup_address}</Text>
           </View>
         </View>
@@ -240,7 +293,7 @@ export default function CourierHomeScreen({
         <View style={styles.routeRow}>
           <Icon name="map-marker-alt" size={12} color={colors.dropoff} style={styles.routeIcon} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.routeLabel}>Livraison</Text>
+            <Text style={styles.routeLabel}>{move ? 'Nouvelle adresse' : 'Livraison'}</Text>
             <Text style={styles.routeText} numberOfLines={2}>{item.dropoff_address}</Text>
           </View>
         </View>
@@ -253,7 +306,7 @@ export default function CourierHomeScreen({
         </View>
         {!!item.parcel_description && (
           <View style={[styles.infoChip, { flexShrink: 1 }]}>
-            <Icon name="box" size={11} color={colors.textMuted} />
+            <Icon name={move ? 'couch' : 'box'} size={11} color={colors.textMuted} />
             <Text style={styles.infoChipText} numberOfLines={1}>{item.parcel_description}</Text>
           </View>
         )}
@@ -267,16 +320,29 @@ export default function CourierHomeScreen({
       )}
 
       {tab === 'available' ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => handleAcceptOrder(item.id)} disabled={accepting !== null}>
-          {accepting === item.id ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <>
-              <Icon name="check" size={14} color={colors.white} />
-              <Text style={styles.primaryBtnText}>Accepter la course</Text>
-            </>
-          )}
-        </TouchableOpacity>
+        <View style={styles.decisionRow}>
+          <TouchableOpacity
+            style={styles.rejectBtn}
+            onPress={() => handleRejectOrder(item.id)}
+            disabled={accepting !== null}
+            accessibilityLabel="Refuser la course">
+            <Icon name="times" size={14} color={colors.danger} />
+            <Text style={styles.rejectBtnText}>Refuser</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.primaryBtn, styles.acceptBtn]}
+            onPress={() => handleAcceptOrder(item.id)}
+            disabled={accepting !== null}>
+            {accepting === item.id ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <>
+                <Icon name="check" size={14} color={colors.white} />
+                <Text style={styles.primaryBtnText}>Accepter</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       ) : (
         <TouchableOpacity style={styles.outlineBtn} onPress={() => onSelectDelivery(item.id)}>
           <Text style={styles.outlineBtnText}>Gérer la livraison</Text>
@@ -284,7 +350,8 @@ export default function CourierHomeScreen({
         </TouchableOpacity>
       )}
     </View>
-  );
+    );
+  };
 
   const renderWallet = () => (
     <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
@@ -413,7 +480,7 @@ export default function CourierHomeScreen({
           <Text style={styles.headerName} numberOfLines={1}>{user.name}</Text>
           <View style={styles.headerSubRow}>
             <Icon name={vehicleIcon(myVehicle)} size={11} color="rgba(255,255,255,0.85)" />
-            <Text style={styles.headerSub}>Livreur · {vehicleLabel(myVehicle) || 'Validé'}</Text>
+            <Text style={styles.headerSub}>{isMover ? 'Déménageur' : `Livreur · ${vehicleLabel(myVehicle) || 'Validé'}`}</Text>
           </View>
         </View>
         <TouchableOpacity style={styles.headerBtn} onPress={onOpenProfile} accessibilityLabel="Profil">
@@ -434,9 +501,11 @@ export default function CourierHomeScreen({
           <Text style={styles.onlineSub}>
             {!isOnline
               ? 'Activez pour recevoir des courses'
-              : location?.status === 'sharing'
-                ? `Position partagée · rayon ${availableInfo.radiusKm || 5} km`
-                : locationProblem || 'Prêt à recevoir des courses'}
+              : isMover
+                ? 'Déménagements dans toute la ville'
+                : location?.status === 'sharing'
+                  ? `Position partagée · rayon ${availableInfo.radiusKm || 5} km`
+                  : locationProblem || 'Prêt à recevoir des courses'}
           </Text>
         </View>
         {togglingOnline ? (
@@ -477,7 +546,7 @@ export default function CourierHomeScreen({
         renderWallet()
       ) : (
         <FlatList
-          data={tab === 'available' ? availableOrders : myDeliveries}
+          data={tab === 'available' ? visibleOrders : myDeliveries}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.primary]} />}
@@ -734,6 +803,32 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     backgroundColor: '#94a3b8',
+  },
+  decisionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  acceptBtn: {
+    flex: 2,
+    marginTop: 0,
+  },
+  rejectBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 12,
+    paddingVertical: 12,
+    borderWidth: 1.5,
+    borderColor: colors.dangerSoft,
+    backgroundColor: '#fff5f5',
+  },
+  rejectBtnText: {
+    color: colors.danger,
+    fontSize: 14,
+    fontWeight: '700',
   },
   outlineBtn: {
     flexDirection: 'row',

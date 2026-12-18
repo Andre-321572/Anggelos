@@ -75,8 +75,8 @@
                                 </td>
                                 <td class="px-6 py-4">
                                     <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-100 text-xs font-bold text-blue-800">
-                                        <i class="fa-solid fa-motorcycle text-blue-600"></i>
-                                        <span>{{ $courier->vehicle_type }}</span>
+                                        <i class="fa-solid {{ \App\Support\Vehicles::icon($courier->vehicle_type) }} text-blue-600"></i>
+                                        <span>{{ \App\Support\Vehicles::label($courier->vehicle_type) }}</span>
                                     </span>
                                     @if($courier->vehicle_plate)
                                         <p class="text-xs text-slate-500 mt-1 font-mono">Plaque: {{ $courier->vehicle_plate }}</p>

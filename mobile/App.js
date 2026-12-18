@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, ActivityIndicator, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import OnboardingScreen from './src/screens/OnboardingScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import CourierKycPendingScreen from './src/screens/CourierKycPendingScreen';
 import CourierHomeScreen from './src/screens/CourierHomeScreen';
@@ -11,6 +13,10 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import { authService, restoreSession, setAuthToken } from './src/services/api';
 import { useCourierLocationSharing } from './src/services/courierLocation';
 import { useAutoUpdate } from './src/services/autoUpdate';
+import { registerForPushNotifications } from './src/services/notifications';
+
+// Parcours d'accueil déjà vu sur ce téléphone
+const ONBOARDING_KEY = 'anggelos_onboarding_done';
 
 export default function App() {
   useAutoUpdate();
@@ -20,6 +26,7 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false);
   const [booting, setBooting] = useState(true);
   const [courierOnline, setCourierOnline] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(true);
 
   const isApprovedCourier =
     currentUser?.role === 'courier' && currentUser?.courier_profile?.status === 'approved';
@@ -29,19 +36,37 @@ export default function App() {
     setCourierOnline(!!currentUser?.courier_profile?.is_online);
   }, [currentUser?.id]);
 
+  // Alertes : le jeton du téléphone est lié au compte connecté
+  useEffect(() => {
+    if (currentUser?.id) registerForPushNotifications();
+  }, [currentUser?.id]);
+
   // Le livreur partage sa position tant qu'il est en ligne ou sur une course
   const courierLocation = useCourierLocationSharing(
     isApprovedCourier && (courierOnline || !!selectedDeliveryId)
   );
 
-  // Reprendre la session enregistrée sur le téléphone
+  // Reprendre la session enregistrée sur le téléphone, et savoir si l'accueil a déjà été vu
   useEffect(() => {
-    restoreSession()
-      .then((user) => {
-        if (user) setCurrentUser(user);
+    Promise.all([
+      restoreSession().catch(() => null),
+      AsyncStorage.getItem(ONBOARDING_KEY).catch(() => '1'),
+    ])
+      .then(([user, seen]) => {
+        // Une personne déjà connectée connaît l'application : pas d'accueil, même après déconnexion
+        if (user) {
+          setCurrentUser(user);
+          if (seen !== '1') AsyncStorage.setItem(ONBOARDING_KEY, '1').catch(() => {});
+        }
+        setOnboardingDone(!!user || seen === '1');
       })
       .finally(() => setBooting(false));
   }, []);
+
+  const finishOnboarding = () => {
+    setOnboardingDone(true);
+    AsyncStorage.setItem(ONBOARDING_KEY, '1').catch(() => {});
+  };
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
@@ -79,6 +104,10 @@ export default function App() {
           <ActivityIndicator size="large" color="#0052cc" />
         </View>
       );
+    }
+
+    if (!currentUser && !onboardingDone) {
+      return <OnboardingScreen onDone={finishOnboarding} />;
     }
 
     if (!currentUser) {

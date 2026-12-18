@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Models\Delivery;
 use App\Models\DeliveryLog;
@@ -28,7 +29,7 @@ class ClientDeliveryController extends Controller
             'dropoff_latitude' => 'required|numeric',
             'dropoff_longitude' => 'required|numeric',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'vehicle_type' => 'nullable|string|' . Vehicles::rule(),
         ]);
 
         $pricingService = new \App\Services\PricingService();
@@ -60,7 +61,7 @@ class ClientDeliveryController extends Controller
             'recipient_phone' => 'required|string|max:30',
             'parcel_description' => 'nullable|string',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'vehicle_type' => 'nullable|string|' . Vehicles::rule(),
             'payment_method' => 'nullable|string|in:cash,mixx,moov',
         ]);
 
@@ -117,14 +118,9 @@ class ClientDeliveryController extends Controller
         // Dispatch WebSocket Event
         event(new \App\Events\DeliveryStatusUpdated($delivery, 'Nouvelle livraison disponible'));
 
-        // Push aux livreurs en ligne, du bon véhicule, proches du ramassage
-        $pushService = new \App\Services\PushNotificationService();
-        $pushService->notifyNearbyCouriers(
-            $delivery,
-            '📦 Nouvelle Livraison Disponible !',
-            "Course vers {$validated['dropoff_address']} pour {$estimate['total_fee']} FCFA",
-            ['delivery_id' => $delivery->id]
-        );
+        // Alerte (sonnerie) aux livreurs libres du bon véhicule : proches du ramassage,
+        // ou dans toute la ville pour un déménagement
+        (new \App\Services\PushNotificationService())->notifyNewDelivery($delivery);
 
         return response()->json([
             'message' => 'Demande de livraison créée avec succès',
@@ -249,7 +245,7 @@ class ClientDeliveryController extends Controller
             'pickup_address' => 'required|string|max:255',
             'pickup_latitude' => 'required|numeric',
             'pickup_longitude' => 'required|numeric',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'vehicle_type' => 'nullable|string|' . Vehicles::rule(),
             'payment_method' => 'nullable|string|in:cash,mixx,moov',
             'items' => 'required|array|min:1|max:20',
             'items.*.dropoff_address' => 'required|string|max:255',
@@ -328,7 +324,7 @@ class ClientDeliveryController extends Controller
         $pushService = new \App\Services\PushNotificationService();
         $pushService->notifyNearbyCouriers(
             $createdDeliveries[0],
-            '📦 Lot de Livraisons Disponible !',
+            'Nouvelles courses groupées · ' . Vehicles::label($createdDeliveries[0]->vehicle_type),
             count($createdDeliveries) . " courses groupées ({$batchCode}) pour un total de {$totalBatchFee} FCFA",
             ['batch_code' => $batchCode]
         );

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\User;
@@ -57,7 +58,7 @@ class AuthController extends Controller
             'id_card_recto' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
             'id_card_verso' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
             // Moyen de déplacement : Moto, Voiture ou Van, tous immatriculés
-            'vehicle_type' => 'required|string|in:Motorcycle,Car,Van',
+            'vehicle_type' => 'required|string|' . Vehicles::rule(),
             'vehicle_plate' => 'required|string|max:50',
             'vehicle_photo' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
             'vehicle_plate_photo' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
@@ -65,7 +66,7 @@ class AuthController extends Controller
             'id_card_number.required' => 'Le numéro de la pièce d\'identité est obligatoire.',
             'id_card_recto.required' => 'La photo recto de la pièce d\'identité est obligatoire.',
             'id_card_verso.required' => 'La photo verso de la pièce d\'identité est obligatoire.',
-            'vehicle_type.in' => 'Choisissez Moto, Voiture ou Van.',
+            'vehicle_type.in' => 'Choisissez Moto, Voiture, Van ou Camion de déménagement.',
             'vehicle_plate.required' => 'Le numéro de plaque d\'immatriculation est obligatoire.',
             'vehicle_photo.required' => 'La photo du véhicule est obligatoire.',
             'vehicle_plate_photo.required' => 'La photo de la plaque d\'immatriculation est obligatoire.',
@@ -154,12 +155,19 @@ class AuthController extends Controller
      */
     public function savePushToken(Request $request)
     {
-        $request->validate([
-            'push_token' => 'required|string',
+        $validated = $request->validate([
+            'push_token' => 'required|string|max:255',
         ]);
 
         $user = $request->user();
-        $user->expo_push_token = $request->push_token;
+
+        // Un téléphone = un compte : si quelqu'un d'autre s'était connecté sur ce téléphone,
+        // il ne doit plus y recevoir ses alertes
+        User::where('expo_push_token', $validated['push_token'])
+            ->whereKeyNot($user->id)
+            ->update(['expo_push_token' => null]);
+
+        $user->expo_push_token = $validated['push_token'];
         $user->save();
 
         return response()->json([
@@ -234,7 +242,11 @@ class AuthController extends Controller
      */
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $user->currentAccessToken()->delete();
+
+        // Plus d'alertes sur ce téléphone une fois déconnecté
+        $user->forceFill(['expo_push_token' => null])->save();
 
         return response()->json(['message' => 'Déconnexion réussie']);
     }

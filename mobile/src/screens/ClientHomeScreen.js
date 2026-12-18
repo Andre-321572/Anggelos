@@ -12,12 +12,13 @@ import {
   RefreshControl,
 } from 'react-native';
 import { clientService, paymentService } from '../services/api';
-import LocationPicker from '../components/LocationPicker';
+import LocationPicker, { MOVING_FIELDS, PARCEL_FIELDS } from '../components/LocationPicker';
 import Icon from '../components/Icon';
 import StatusBarBlue from '../components/StatusBarBlue';
 import { colors, common, shadow } from '../theme';
 import {
-  VEHICLES,
+  MOVING_VEHICLE,
+  PARCEL_VEHICLES,
   PAYMENT_METHODS,
   PAYMENT_ICONS,
   formatFcfa,
@@ -35,6 +36,12 @@ const DEFAULT_PAYMENT_METHODS = [
   { code: 'moov', label: PAYMENT_METHODS.moov, available: false },
 ];
 
+// Les deux services proposés au client
+const SERVICES = [
+  { key: 'parcel', label: 'Colis', icon: 'box', sub: 'Moto, voiture ou van' },
+  { key: 'moving', label: 'Déménagement', icon: 'truck-moving', sub: 'Camion et déménageurs' },
+];
+
 const TABS = [
   { key: 'create', label: 'Nouvelle course', icon: 'plus' },
   { key: 'history', label: 'Mes livraisons', icon: 'box' },
@@ -47,7 +54,8 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   const [refreshing, setRefreshing] = useState(false);
 
   // Commande
-  const [vehicleType, setVehicleType] = useState('Motorcycle');
+  const [service, setService] = useState('parcel'); // 'parcel', 'moving'
+  const [parcelVehicle, setParcelVehicle] = useState('Motorcycle');
   const [pickup, setPickup] = useState(null);
   const [dropoff, setDropoff] = useState(null);
   const [recipientName, setRecipientName] = useState('');
@@ -57,6 +65,24 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [pricingEstimate, setPricingEstimate] = useState(null);
   const [estimating, setEstimating] = useState(false);
+
+  const moving = service === 'moving';
+  const vehicleType = moving ? MOVING_VEHICLE : parcelVehicle;
+
+  // Pour un déménagement, la personne à contacter à l'arrivée est en général le client lui-même
+  const chooseService = (key) => {
+    const ownName = user?.name || '';
+    const ownPhone = user?.phone || '';
+    setService(key);
+    if (key === 'moving') {
+      if (!recipientName.trim()) setRecipientName(ownName);
+      if (!recipientPhone.trim()) setRecipientPhone(ownPhone);
+    } else if (recipientName === ownName && recipientPhone === ownPhone) {
+      // Retour aux colis : on ne garde pas le client comme destinataire par défaut
+      setRecipientName('');
+      setRecipientPhone('');
+    }
+  };
 
   const handlePointChange = (field, point) => {
     if (field === 'pickup') setPickup(point);
@@ -113,11 +139,15 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
   };
 
   const missingFields = () => {
-    if (!pickup) return 'Choisissez le point de départ.';
-    if (!dropoff) return 'Choisissez le point d\'arrivée.';
+    if (!pickup) return moving ? 'Indiquez votre adresse actuelle.' : 'Choisissez le point de départ.';
+    if (!dropoff) return moving ? 'Indiquez la nouvelle adresse.' : 'Choisissez le point d\'arrivée.';
     if (pickup.resolving || dropoff.resolving) return 'Patientez, recherche de l\'adresse en cours…';
-    if (!recipientName.trim()) return 'Indiquez le nom du destinataire.';
-    if (recipientPhone.replace(/\D/g, '').length < 8) return 'Indiquez le numéro du destinataire (8 chiffres minimum).';
+    if (!recipientName.trim()) return moving ? 'Indiquez le nom de la personne à contacter.' : 'Indiquez le nom du destinataire.';
+    if (recipientPhone.replace(/\D/g, '').length < 8) {
+      return moving
+        ? 'Indiquez le numéro de la personne à contacter (8 chiffres minimum).'
+        : 'Indiquez le numéro du destinataire (8 chiffres minimum).';
+    }
     return null;
   };
 
@@ -139,15 +169,15 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
         dropoff_longitude: dropoff.longitude,
         recipient_name: recipientName.trim(),
         recipient_phone: recipientPhone.trim(),
-        parcel_description: parcelDesc.trim() || 'Colis',
+        parcel_description: parcelDesc.trim() || (moving ? 'Déménagement' : 'Colis'),
         vehicle_type: vehicleType,
         payment_method: paymentMethod,
       });
 
       // On garde le départ (souvent le même) et on vide le reste
       setDropoff(null);
-      setRecipientName('');
-      setRecipientPhone('');
+      setRecipientName(moving ? user?.name || '' : '');
+      setRecipientPhone(moving ? user?.phone || '' : '');
       setParcelDesc('');
       loadHistory();
       onSelectDelivery(res.delivery.id);
@@ -158,7 +188,7 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
     }
   };
 
-  const selectedVehicle = VEHICLES.find((v) => v.value === vehicleType);
+  const selectedVehicle = PARCEL_VEHICLES.find((v) => v.value === parcelVehicle);
   const firstName = (user?.name || '').split(' ')[0];
 
   return (
@@ -169,7 +199,7 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>Bonjour {firstName}</Text>
-          <Text style={styles.headerSub}>Que livrons-nous aujourd'hui ?</Text>
+          <Text style={styles.headerSub}>{moving ? 'Où déménagez-vous ?' : 'Que livrons-nous aujourd\'hui ?'}</Text>
         </View>
         <TouchableOpacity style={styles.headerBtn} onPress={onOpenProfile} accessibilityLabel="Profil">
           <Icon name="user" size={15} color={colors.white} />
@@ -200,36 +230,74 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
 
       {activeTab === 'create' ? (
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {/* 1. Véhicule */}
-          <View style={styles.card}>
-            <SectionTitle number={1} title="Véhicule" />
-            <View style={styles.vehicleRow}>
-              {VEHICLES.map((v) => {
-                const selected = vehicleType === v.value;
-                return (
-                  <TouchableOpacity
-                    key={v.value}
-                    style={[styles.vehicleCard, selected && styles.vehicleCardActive]}
-                    onPress={() => setVehicleType(v.value)}>
-                    <Icon name={v.icon} size={22} color={selected ? colors.primary : colors.textSoft} />
-                    <Text style={[styles.vehicleLabel, selected && styles.vehicleLabelActive]}>{v.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+          {/* Service : colis ou déménagement */}
+          <View style={styles.serviceRow}>
+            {SERVICES.map((sv) => {
+              const selected = service === sv.key;
+              return (
+                <TouchableOpacity
+                  key={sv.key}
+                  style={[styles.serviceCard, selected && styles.serviceCardActive]}
+                  onPress={() => chooseService(sv.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}>
+                  <View style={[styles.serviceIcon, selected && styles.serviceIconActive]}>
+                    <Icon name={sv.icon} size={18} color={selected ? colors.white : colors.primary} />
+                  </View>
+                  <Text style={[styles.serviceLabel, selected && styles.serviceLabelActive]}>{sv.label}</Text>
+                  <Text style={styles.serviceSub}>{sv.sub}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {moving ? (
+            <View style={styles.movingInfo}>
+              <Icon name="people-carry" size={18} color={colors.primary} />
+              <Text style={styles.movingInfoText}>
+                Un déménageur avec son camion charge vos affaires à votre adresse actuelle et les dépose à la nouvelle.
+              </Text>
             </View>
-            {selectedVehicle && <Text style={styles.hint}>{selectedVehicle.hint}</Text>}
+          ) : (
+            /* 1. Véhicule */
+            <View style={styles.card}>
+              <SectionTitle number={1} title="Véhicule" />
+              <View style={styles.vehicleRow}>
+                {PARCEL_VEHICLES.map((v) => {
+                  const selected = parcelVehicle === v.value;
+                  return (
+                    <TouchableOpacity
+                      key={v.value}
+                      style={[styles.vehicleCard, selected && styles.vehicleCardActive]}
+                      onPress={() => setParcelVehicle(v.value)}>
+                      <Icon name={v.icon} size={22} color={selected ? colors.primary : colors.textSoft} />
+                      <Text style={[styles.vehicleLabel, selected && styles.vehicleLabelActive]}>{v.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {selectedVehicle && <Text style={styles.hint}>{selectedVehicle.hint}</Text>}
+            </View>
+          )}
+
+          {/* Trajet */}
+          <View style={styles.card}>
+            <SectionTitle
+              number={moving ? 1 : 2}
+              title={moving ? 'Adresse actuelle et nouvelle adresse' : 'Départ et arrivée'}
+            />
+            <LocationPicker
+              pickup={pickup}
+              dropoff={dropoff}
+              onChange={handlePointChange}
+              fields={moving ? MOVING_FIELDS : PARCEL_FIELDS}
+            />
           </View>
 
-          {/* 2. Trajet */}
+          {/* Destinataire, ou contact sur place pour un déménagement */}
           <View style={styles.card}>
-            <SectionTitle number={2} title="Départ et arrivée" />
-            <LocationPicker pickup={pickup} dropoff={dropoff} onChange={handlePointChange} />
-          </View>
-
-          {/* 3. Destinataire */}
-          <View style={styles.card}>
-            <SectionTitle number={3} title="Destinataire" />
-            <Text style={common.label}>Nom du destinataire *</Text>
+            <SectionTitle number={moving ? 2 : 3} title={moving ? 'Contact et affaires' : 'Destinataire'} />
+            <Text style={common.label}>{moving ? 'Personne à contacter *' : 'Nom du destinataire *'}</Text>
             <TextInput
               style={common.input}
               placeholder="Ex. Ablavi Johnson"
@@ -238,7 +306,7 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
               onChangeText={setRecipientName}
             />
 
-            <Text style={common.label}>Téléphone du destinataire *</Text>
+            <Text style={common.label}>{moving ? 'Téléphone *' : 'Téléphone du destinataire *'}</Text>
             <TextInput
               style={common.input}
               placeholder="Ex. 90 12 34 56"
@@ -247,26 +315,31 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
               value={recipientPhone}
               onChangeText={setRecipientPhone}
             />
-            <View style={styles.noteRow}>
-              <Icon name="lock" size={11} color={colors.textSoft} />
-              <Text style={styles.noteText}>Le livreur ne voit ce numéro qu'après avoir récupéré le colis.</Text>
-            </View>
+            {!moving && (
+              <View style={styles.noteRow}>
+                <Icon name="lock" size={11} color={colors.textSoft} />
+                <Text style={styles.noteText}>Le livreur ne voit ce numéro qu'après avoir récupéré le colis.</Text>
+              </View>
+            )}
 
-            <Text style={common.label}>Description du colis</Text>
+            <Text style={common.label}>{moving ? 'Que faut-il déménager ?' : 'Description du colis'}</Text>
             <TextInput
-              style={common.input}
-              placeholder="Ex. documents, repas, carton moyen"
+              style={[common.input, moving && styles.multiline]}
+              placeholder={moving ? 'Ex. studio, lit, frigo, télévision, 10 cartons' : 'Ex. documents, repas, carton moyen'}
               placeholderTextColor={colors.textSoft}
               value={parcelDesc}
               onChangeText={setParcelDesc}
+              multiline={moving}
             />
           </View>
 
           {/* 4. Paiement */}
           <View style={styles.card}>
-            <SectionTitle number={4} title="Paiement à l'arrivée" />
+            <SectionTitle number={moving ? 3 : 4} title="Paiement à l'arrivée" />
             <Text style={[styles.hint, { textAlign: 'left', marginTop: 0, marginBottom: 10 }]}>
-              Les frais sont réglés au livreur à la livraison.
+              {moving
+                ? 'Les frais sont réglés au déménageur une fois vos affaires déposées.'
+                : 'Les frais sont réglés au livreur à la livraison.'}
             </Text>
             {paymentMethods.map((m) => {
               const selected = paymentMethod === m.code;
@@ -294,7 +367,7 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
           ) : pricingEstimate ? (
             <View style={styles.estimateBox}>
               <View>
-                <Text style={styles.estimateLabel}>Prix de la course</Text>
+                <Text style={styles.estimateLabel}>{moving ? 'Prix du déménagement' : 'Prix de la course'}</Text>
                 <Text style={styles.estimateSub}>
                   {pricingEstimate.distance_km} km · environ {pricingEstimate.estimated_duration_minutes} min
                 </Text>
@@ -317,15 +390,18 @@ export default function ClientHomeScreen({ user, onSelectDelivery, onLogout, onO
               <ActivityIndicator color={colors.white} />
             ) : (
               <>
-                <Icon name="paper-plane" size={15} color={colors.white} />
+                <Icon name={moving ? 'truck-moving' : 'paper-plane'} size={15} color={colors.white} />
                 <Text style={styles.submitText}>
-                  {pricingEstimate ? `Lancer la course · ${formatFcfa(pricingEstimate.total_fee)}` : 'Lancer la course'}
+                  {moving ? 'Demander un déménageur' : 'Lancer la course'}
+                  {pricingEstimate ? ` · ${formatFcfa(pricingEstimate.total_fee)}` : ''}
                 </Text>
               </>
             )}
           </TouchableOpacity>
           <Text style={styles.submitHint}>
-            Les livreurs proches de votre point de départ reçoivent la course immédiatement.
+            {moving
+              ? 'Tous les déménageurs disponibles de la ville reçoivent votre demande immédiatement.'
+              : 'Les livreurs proches de votre point de départ reçoivent la course immédiatement.'}
           </Text>
         </ScrollView>
       ) : (
@@ -477,6 +553,68 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 15,
     fontWeight: '700',
+  },
+  serviceRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  serviceCard: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  serviceCardActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  serviceIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  serviceIconActive: {
+    backgroundColor: colors.primary,
+  },
+  serviceLabel: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  serviceLabelActive: {
+    color: colors.primary,
+    fontWeight: '800',
+  },
+  serviceSub: {
+    color: colors.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  movingInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    marginBottom: 14,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
+  },
+  movingInfoText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  multiline: {
+    minHeight: 70,
+    textAlignVertical: 'top',
   },
   vehicleRow: {
     flexDirection: 'row',

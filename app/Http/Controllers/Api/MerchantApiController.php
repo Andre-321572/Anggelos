@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Vehicles;
 use App\Http\Controllers\Controller;
 use App\Models\Delivery;
 use App\Models\DeliveryLog;
@@ -88,7 +89,7 @@ class MerchantApiController extends Controller
             'recipient_phone' => 'required|string|max:30',
             'parcel_description' => 'nullable|string',
             'parcel_weight_kg' => 'nullable|numeric|min:0.1',
-            'vehicle_type' => 'nullable|string|in:Motorcycle,Car,Van',
+            'vehicle_type' => 'nullable|string|' . Vehicles::rule(),
             'cod_amount' => 'nullable|numeric|min:0',
             'webhook_url' => 'nullable|url',
         ]);
@@ -141,13 +142,7 @@ class MerchantApiController extends Controller
         // Dispatch Event WebSockets & Push
         event(new \App\Events\DeliveryStatusUpdated($delivery, 'Nouvelle commande e-commerce'));
 
-        $pushService = new \App\Services\PushNotificationService();
-        $pushService->notifyNearbyCouriers(
-            $delivery,
-            '🛒 Commande E-Commerce Disponible !',
-            "Course marchande vers {$validated['dropoff_address']} ({$estimate['total_fee']} FCFA)",
-            ['delivery_id' => $delivery->id]
-        );
+        (new \App\Services\PushNotificationService())->notifyNewDelivery($delivery);
 
         return response()->json([
             'success' => true,

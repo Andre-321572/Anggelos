@@ -14,9 +14,40 @@ import { LOME_CENTER, MAP_ORIGIN, getCurrentPosition, reverseGeocode, searchPlac
 import Icon from './Icon';
 import { colors } from '../theme';
 
-const FIELDS = {
-  pickup: { label: 'Départ', color: colors.pickup, icon: 'circle', placeholder: 'Où le livreur récupère le colis ?' },
-  dropoff: { label: 'Arrivée', color: colors.dropoff, icon: 'map-marker-alt', placeholder: 'Où livrer le colis ?' },
+// Textes des deux points, selon le service (colis ou déménagement)
+export const PARCEL_FIELDS = {
+  pickup: {
+    label: 'Départ',
+    placeholder: 'Où le livreur récupère le colis ?',
+    search: 'Rechercher le lieu de départ (quartier, marché…)',
+    tap: 'Touchez la carte pour placer le point de départ.',
+  },
+  dropoff: {
+    label: 'Arrivée',
+    placeholder: 'Où livrer le colis ?',
+    search: 'Rechercher le lieu d\'arrivée (quartier, marché…)',
+    tap: 'Touchez la carte pour placer le point d\'arrivée.',
+  },
+};
+
+export const MOVING_FIELDS = {
+  pickup: {
+    label: 'Adresse actuelle',
+    placeholder: 'Où le déménageur charge vos affaires ?',
+    search: 'Rechercher votre adresse actuelle (quartier, rue…)',
+    tap: 'Touchez la carte pour placer votre adresse actuelle.',
+  },
+  dropoff: {
+    label: 'Nouvelle adresse',
+    placeholder: 'Où emménagez-vous ?',
+    search: 'Rechercher la nouvelle adresse (quartier, rue…)',
+    tap: 'Touchez la carte pour placer la nouvelle adresse.',
+  },
+};
+
+const FIELD_STYLE = {
+  pickup: { color: colors.pickup, icon: 'circle' },
+  dropoff: { color: colors.dropoff, icon: 'map-marker-alt' },
 };
 
 /**
@@ -25,7 +56,7 @@ const FIELDS = {
  * pickup / dropoff : { latitude, longitude, address } ou null
  * (resolving: true tant que l'adresse lisible est en cours de recherche).
  */
-export default function LocationPicker({ pickup, dropoff, onChange }) {
+export default function LocationPicker({ pickup, dropoff, onChange, fields = PARCEL_FIELDS }) {
   const webRef = useRef(null);
   const requestSeq = useRef({ pickup: 0, dropoff: 0 });
   const [active, setActive] = useState('pickup');
@@ -125,7 +156,7 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
 
   const renderField = (field) => {
     const point = field === 'pickup' ? pickup : dropoff;
-    const meta = FIELDS[field];
+    const meta = { ...FIELD_STYLE[field], ...fields[field] };
     const isActive = active === field;
 
     return (
@@ -162,7 +193,7 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
           <Icon name="search" size={13} color={colors.textSoft} />
           <TextInput
             style={styles.searchInput}
-            placeholder={`Rechercher le lieu d'${FIELDS[active].label.toLowerCase()} (quartier, marché…)`}
+            placeholder={fields[active].search}
             placeholderTextColor={colors.textSoft}
             value={query}
             onChangeText={setQuery}
@@ -219,9 +250,7 @@ export default function LocationPicker({ pickup, dropoff, onChange }) {
       </View>
       <View style={styles.mapHintRow}>
         <Icon name="hand-pointer" size={11} color={colors.textSoft} />
-        <Text style={styles.mapHint}>
-          Touchez la carte pour placer le point d'{FIELDS[active].label.toLowerCase()}.
-        </Text>
+        <Text style={styles.mapHint}>{fields[active].tap}</Text>
       </View>
     </View>
   );

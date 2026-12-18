@@ -98,7 +98,16 @@ class CourierController extends Controller
             ]);
         }
 
-        if (!$dispatch->hasFreshLocation($profile)) {
+        // Une course à la fois : rien de nouveau tant que la course en cours n'est pas livrée
+        if ($dispatch->isBusy($user->id)) {
+            return response()->json([
+                'deliveries' => [],
+                'busy' => true,
+                'message' => 'Terminez votre course en cours pour recevoir de nouvelles courses.',
+            ]);
+        }
+
+        if ($dispatch->needsLocation($profile) && !$dispatch->hasFreshLocation($profile)) {
             return response()->json([
                 'deliveries' => [],
                 'location_required' => true,
@@ -111,7 +120,8 @@ class CourierController extends Controller
 
         return response()->json([
             'deliveries' => $deliveries,
-            'radius_km' => $dispatch->radiusKm(),
+            // null : déménageur, prévenu de tous les déménagements de la ville
+            'radius_km' => $dispatch->needsLocation($profile) ? $dispatch->radiusKm() : null,
         ]);
     }
 
@@ -134,6 +144,12 @@ class CourierController extends Controller
 
         if ($delivery->vehicle_type !== $user->courierProfile->vehicle_type) {
             return response()->json(['message' => 'Cette course demande un autre type de véhicule.'], 403);
+        }
+
+        if (app(DispatchService::class)->isBusy($user->id)) {
+            return response()->json([
+                'message' => 'Vous avez déjà une course en cours. Livrez-la avant d\'en accepter une autre.',
+            ], 409);
         }
 
         // Attribution atomique : si deux livreurs acceptent en même temps, un seul l'obtient
@@ -169,7 +185,7 @@ class CourierController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $delivery->client,
-                '🚴 Course Acceptée !',
+                'Course acceptée',
                 "Votre livreur {$user->name} a pris en charge votre livraison.",
                 ['delivery_id' => $delivery->id, 'status' => 'accepted']
             );
@@ -241,9 +257,9 @@ class CourierController extends Controller
         // Push Notification au Client
         if ($delivery->client) {
             $statusTitles = [
-                'picked_up' => '📦 Colis Récupéré !',
-                'in_transit' => '🚚 Colis en Route !',
-                'cancelled' => '⚠️ Course Annulée',
+                'picked_up' => 'Colis récupéré',
+                'in_transit' => 'Colis en route',
+                'cancelled' => 'Course annulée',
             ];
             $statusMsgs = [
                 'picked_up' => "Le livreur {$user->name} a récupéré votre colis.",
@@ -383,7 +399,7 @@ class CourierController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $delivery->client,
-                '🎉 Colis Livré avec Succès !',
+                'Colis livré',
                 "Votre colis a été remis à {$delivery->recipient_name}. Merci d'utiliser Anggelos !",
                 ['delivery_id' => $delivery->id, 'status' => 'delivered']
             );

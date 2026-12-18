@@ -12,9 +12,13 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { authService } from '../services/api';
+import { useHoldUpdates } from '../services/autoUpdate';
 import Icon from '../components/Icon';
 
 export default function ProfileScreen({ user, onBack, onLogout, onUserUpdated }) {
+  // Modification du profil ou de la photo en cours : pas de redémarrage pour une mise à jour
+  useHoldUpdates();
+
   // Profile Information
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');

@@ -122,7 +122,7 @@
                                 </div>
                                 <div>
                                     <p class="text-sm font-bold text-slate-900">{{ $courier->user->name }}</p>
-                                    <p class="text-xs text-slate-500 font-medium">{{ $courier->vehicle_type }} &bull; CNI: {{ $courier->id_card_type }}</p>
+                                    <p class="text-xs text-slate-500 font-medium">{{ \App\Support\Vehicles::label($courier->vehicle_type) }} &bull; CNI: {{ $courier->id_card_type }}</p>
                                 </div>
                             </div>
                             <a href="{{ route('admin.couriers.show', $courier->id) }}" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-sm">

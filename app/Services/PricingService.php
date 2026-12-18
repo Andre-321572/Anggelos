@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Vehicles;
 use Carbon\Carbon;
 
 class PricingService
@@ -14,7 +15,7 @@ class PricingService
      * @param float $dropoffLat
      * @param float $dropoffLng
      * @param float $weightKg
-     * @param string $vehicleType (Motorcycle, Bicycle, Car, Van)
+     * @param string $vehicleType (Motorcycle, Car, Van, Truck : voir App\Support\Vehicles)
      * @return array
      */
     public function calculate(
@@ -31,27 +32,14 @@ class PricingService
         // Ajustement pour la distance réelle sur route (+20% d'estimation d'itinéraire routier)
         $estimatedRoadDistanceKm = round($distanceKm * 1.20, 2);
 
-        // 2. Tarifs de base selon le véhicule (en FCFA)
-        $baseFeeConfig = \App\Models\SystemSetting::get('base_fee_' . strtolower($vehicleType));
-        $perKmRateConfig = \App\Models\SystemSetting::get('per_km_rate_' . strtolower($vehicleType));
+        // 2-3. Prix de base et prix au kilomètre, réglés par l'admin pour chaque type
+        // (page Tarification), sinon tarifs par défaut. Un réglage à 0 est respecté.
+        [$defaultBase, $defaultPerKm] = Vehicles::DEFAULT_RATES[$vehicleType] ?? Vehicles::DEFAULT_RATES[Vehicles::MOTORCYCLE];
+        $baseFeeConfig = \App\Models\SystemSetting::get(Vehicles::settingKey('base_fee', $vehicleType));
+        $perKmRateConfig = \App\Models\SystemSetting::get(Vehicles::settingKey('per_km_rate', $vehicleType));
 
-        $baseRates = [
-            'Bicycle'    => 1000,
-            'Motorcycle' => 1500,
-            'Car'        => 3000,
-            'Van'        => 5000,
-        ];
-
-        // 3. Tarif au kilomètre
-        $perKmRates = [
-            'Bicycle'    => 200,
-            'Motorcycle' => 300,
-            'Car'        => 500,
-            'Van'        => 800,
-        ];
-
-        $baseFee = $baseFeeConfig ? (float) $baseFeeConfig : ($baseRates[$vehicleType] ?? 1500);
-        $perKmRate = $perKmRateConfig ? (float) $perKmRateConfig : ($perKmRates[$vehicleType] ?? 300);
+        $baseFee = is_numeric($baseFeeConfig) ? (float) $baseFeeConfig : (float) $defaultBase;
+        $perKmRate = is_numeric($perKmRateConfig) ? (float) $perKmRateConfig : (float) $defaultPerKm;
 
         $distanceFee = $estimatedRoadDistanceKm * $perKmRate;
 

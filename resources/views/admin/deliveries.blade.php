@@ -102,7 +102,7 @@
                                         </div>
                                     @endif
                                     <p class="mt-1 text-[11px] text-slate-500 font-semibold">
-                                        {{ ['Motorcycle' => '🏍️ Moto', 'Car' => '🚗 Voiture', 'Van' => '🚐 Van'][$delivery->vehicle_type] ?? $delivery->vehicle_type }}
+                                        <i class="fa-solid {{ \App\Support\Vehicles::icon($delivery->vehicle_type) }} mr-1"></i>{{ \App\Support\Vehicles::label($delivery->vehicle_type) }}
                                     </p>
                                 </td>
                                 <td class="px-6 py-4">

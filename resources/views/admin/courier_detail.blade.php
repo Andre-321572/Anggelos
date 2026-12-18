@@ -142,7 +142,7 @@
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
                         <i class="fa-solid fa-motorcycle text-emerald-600"></i>
-                        <span>Vue d'ensemble du Moyen de Transport ({{ $courier->vehicle_type }})</span>
+                        <span>Vue d'ensemble du Moyen de Transport ({{ \App\Support\Vehicles::label($courier->vehicle_type) }})</span>
                     </h2>
                     <p class="text-xs text-slate-500 font-medium">Vérification de l'état du véhicule</p>
                 </div>

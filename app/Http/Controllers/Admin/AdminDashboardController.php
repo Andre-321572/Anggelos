@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CourierProfile;
 use App\Models\Delivery;
 use App\Models\User;
+use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -103,7 +104,7 @@ class AdminDashboardController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $courier->user,
-                '🎉 Compte Livreur Validé !',
+                'Compte livreur validé',
                 'Félicitations ! Vos documents KYC ont été approuvés par l\'administration. Vous pouvez passer en ligne.',
                 ['type' => 'kyc_approved']
             );
@@ -127,7 +128,7 @@ class AdminDashboardController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $courier->user,
-                '⚠️ Dossier KYC Non Conforme',
+                'Dossier à compléter',
                 'Motif de refus : ' . $request->rejection_reason,
                 ['type' => 'kyc_rejected', 'reason' => $request->rejection_reason]
             );
@@ -183,7 +184,7 @@ class AdminDashboardController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $payout->courier,
-                '💸 Virement Mobile Money Effectué !',
+                'Virement Mobile Money effectué',
                 "Votre demande de retrait de {$payout->amount} FCFA via {$payout->provider} ({$payout->phone_number}) a été validée.",
                 ['type' => 'payout_approved', 'amount' => $payout->amount]
             );
@@ -219,7 +220,7 @@ class AdminDashboardController extends Controller
             $pushService = new \App\Services\PushNotificationService();
             $pushService->sendToUser(
                 $payout->courier,
-                '⚠️ Demande de Retrait Refusée',
+                'Demande de retrait refusée',
                 "Motif du refus : {$request->rejection_reason}. Le montant de {$payout->amount} FCFA a été recrédité sur votre solde.",
                 ['type' => 'payout_rejected', 'amount' => $payout->amount]
             );
@@ -288,27 +289,42 @@ class AdminDashboardController extends Controller
 
     public function pricingSettings()
     {
+        // Un bloc par type de course : prix de base et prix au kilomètre, fixés par l'admin
+        $vehicles = [];
+        foreach (Vehicles::LABELS as $type => $label) {
+            [$defaultBase, $defaultPerKm] = Vehicles::DEFAULT_RATES[$type];
+            $baseKey = Vehicles::settingKey('base_fee', $type);
+            $perKmKey = Vehicles::settingKey('per_km_rate', $type);
+
+            $vehicles[$type] = [
+                'label' => $label,
+                'icon' => Vehicles::icon($type),
+                'base_key' => $baseKey,
+                'per_km_key' => $perKmKey,
+                'base' => \App\Models\SystemSetting::get($baseKey, (string) $defaultBase),
+                'per_km' => \App\Models\SystemSetting::get($perKmKey, (string) $defaultPerKm),
+            ];
+        }
+
         $settings = [
-            'base_fee_motorcycle' => \App\Models\SystemSetting::get('base_fee_motorcycle', '1500'),
-            'per_km_rate_motorcycle' => \App\Models\SystemSetting::get('per_km_rate_motorcycle', '300'),
-            'base_fee_car' => \App\Models\SystemSetting::get('base_fee_car', '3000'),
-            'per_km_rate_car' => \App\Models\SystemSetting::get('per_km_rate_car', '500'),
             'surge_multiplier' => \App\Models\SystemSetting::get('surge_multiplier', '1.20'),
             'dispatch_radius_km' => \App\Models\SystemSetting::get('dispatch_radius_km', (string) config('anggelos.dispatch_radius_km')),
         ];
-        return view('admin.pricing', compact('settings'));
+        return view('admin.pricing', compact('settings', 'vehicles'));
     }
 
     public function updatePricingSettings(Request $request)
     {
-        $validated = $request->validate([
-            'base_fee_motorcycle' => 'required|numeric|min:500',
-            'per_km_rate_motorcycle' => 'required|numeric|min:50',
-            'base_fee_car' => 'required|numeric|min:1000',
-            'per_km_rate_car' => 'required|numeric|min:100',
+        $rules = [
             'surge_multiplier' => 'required|numeric|min:1.0|max:3.0',
             'dispatch_radius_km' => 'nullable|numeric|min:1|max:50',
-        ]);
+        ];
+        foreach (array_keys(Vehicles::LABELS) as $type) {
+            $rules[Vehicles::settingKey('base_fee', $type)] = 'required|numeric|min:0';
+            $rules[Vehicles::settingKey('per_km_rate', $type)] = 'required|numeric|min:0';
+        }
+
+        $validated = $request->validate($rules);
 
         foreach ($validated as $k => $v) {
             if ($v !== null) {

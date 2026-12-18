@@ -32,10 +32,24 @@
         "foregroundImage": "./assets/logo.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.anggelos.mobile"
+      "package": "com.anggelos.mobile",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE"
+      ]
     },
     "plugins": [
       "expo-system-ui",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0052cc",
+          "sounds": [
+            "./assets/sounds/course.wav"
+          ]
+        }
+      ],
       [
         "expo-location",
         {

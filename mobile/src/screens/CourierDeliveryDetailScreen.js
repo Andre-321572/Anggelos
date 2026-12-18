@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Linking, Alert, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { courierService, paymentService } from '../services/api';
+import { useHoldUpdates } from '../services/autoUpdate';
 import { MAP_ORIGIN } from '../services/geo';
 import Icon from '../components/Icon';
 import StatusBarBlue from '../components/StatusBarBlue';
@@ -27,6 +28,9 @@ const ATTEMPT_PROBLEM = {
 const PAYMENT_POLL_MS = 5000;
 
 export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
+  // Course en cours (Google Maps, appels, photos) : pas de redémarrage pour une mise à jour
+  useHoldUpdates();
+
   const [delivery, setDelivery] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);

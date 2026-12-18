@@ -1,10 +1,18 @@
 // Libellés affichés dans l'application (les valeurs techniques restent celles de l'API)
 
+// Le camion de déménagement est une valeur à part : il n'apparaît pas dans le
+// choix des véhicules pour un colis, mais dans le service « Déménagement ».
+export const MOVING_VEHICLE = 'Truck';
+
 export const VEHICLES = [
   { value: 'Motorcycle', label: 'Moto', icon: 'motorcycle', hint: 'Petits colis, documents, repas' },
   { value: 'Car', label: 'Voiture', icon: 'car', hint: 'Colis moyens ou fragiles' },
   { value: 'Van', label: 'Van', icon: 'shuttle-van', hint: 'Gros volumes, cartons' },
+  { value: MOVING_VEHICLE, label: 'Déménagement', icon: 'truck-moving', hint: 'Meubles, électroménager, cartons' },
 ];
+
+export const PARCEL_VEHICLES = VEHICLES.filter((v) => v.value !== MOVING_VEHICLE);
+export const isMoving = (value) => value === MOVING_VEHICLE;
 
 export const vehicleOf = (value) => VEHICLES.find((v) => v.value === value);
 export const vehicleLabel = (value) => vehicleOf(value)?.label || value || '';
