@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Linking, Alert, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { courierService, paymentService } from '../services/api';
 import { useHoldUpdates } from '../services/autoUpdate';
-import { MAP_ORIGIN } from '../services/geo';
+import { MAP_ORIGIN, distanceKm } from '../services/geo';
+import { callPhone, openWhatsApp } from '../utils/contact';
 import Icon from '../components/Icon';
 import HandoverModal from '../components/HandoverModal';
 import StatusBarBlue from '../components/StatusBarBlue';
@@ -28,13 +29,20 @@ const ATTEMPT_PROBLEM = {
   cancelled: 'La dernière demande a été annulée par le payeur.',
 };
 const PAYMENT_POLL_MS = 5000;
+const WHATSAPP_GREEN = '#25D366';
+// Discussion et appel dans l'application avec le client qui a commandé, tant que la course est en cours
+const CHAT_OPEN = ['accepted', 'picked_up', 'in_transit'];
+// À moins de 200 m du point visé, le livreur est considéré arrivé
+const ARRIVED_KM = 0.2;
 
-export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
+export default function CourierDeliveryDetailScreen({ deliveryId, location, onBack, chatUnread = 0, onOpenChat, onCall }) {
   // Course en cours (Google Maps, appels, photos) : pas de redémarrage pour une mise à jour
   useHoldUpdates();
 
   const [delivery, setDelivery] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
+  const mapRef = useRef(null);
   const [updating, setUpdating] = useState(false);
   const [otpInput, setOtpInput] = useState('');
   // Remise : signature et note du destinataire, gardées si l'envoi échoue (code faux, réseau)
@@ -216,9 +224,18 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
   };
 
-  const handleCall = (phone) => {
-    if (phone) Linking.openURL(`tel:${phone}`);
-  };
+  // Ma position sur la carte, avec une ligne jusqu'au point où je me rends
+  const status0 = delivery?.status;
+  const target = status0 === 'accepted' ? 'pickup' : ['picked_up', 'in_transit'].includes(status0) ? 'dropoff' : null;
+  const myLat = location?.coords?.latitude;
+  const myLng = location?.coords?.longitude;
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return;
+    const point = target && myLat != null ? [myLat, myLng] : null;
+    mapRef.current.injectJavaScript(`window.setCourier(${JSON.stringify(point)}, ${JSON.stringify({ target, durationMs: 4500 })}); true;`);
+  }, [mapReady, myLat, myLng, target]);
+
+  const mapHtml = useMemo(() => (delivery ? buildRouteMapHtml(delivery) : null), [delivery?.id]);
 
   const header = (
     <View style={styles.header}>
@@ -256,6 +273,34 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
   const canValidate = atDestinationStep && (billedToMerchant || isPaid);
   const earnings = Math.round((delivery.delivery_fee || 0) * 0.85);
 
+  // Personne à prévenir : l'expéditeur avant le ramassage, le destinataire ensuite
+  const moving = isMoving(delivery.vehicle_type);
+  const me = moving ? 'votre déménageur Anggelos' : 'votre livreur Anggelos';
+  const targetPoint = goingToPickup
+    ? { latitude: delivery.pickup_latitude, longitude: delivery.pickup_longitude }
+    : { latitude: delivery.dropoff_latitude, longitude: delivery.dropoff_longitude };
+  const remainingKm = myLat != null ? distanceKm({ latitude: myLat, longitude: myLng }, targetPoint) : null;
+  const arrived = remainingKm != null && remainingKm <= ARRIVED_KM;
+  const contact = goingToPickup
+    ? delivery.client?.phone
+      ? {
+          role: 'l\'expéditeur',
+          name: delivery.client.name,
+          phone: delivery.client.phone,
+          message: `Bonjour, je suis ${me} pour la course ${delivery.tracking_code}. J'arrive au point de départ.`,
+          arrivedMessage: `Bonjour, je suis ${me} pour la course ${delivery.tracking_code}. Je suis arrivé au point de départ : ${delivery.pickup_address}.`,
+        }
+      : null
+    : atDestinationStep && delivery.recipient_phone
+      ? {
+          role: 'le destinataire',
+          name: delivery.recipient_name,
+          phone: delivery.recipient_phone,
+          message: `Bonjour ${delivery.recipient_name || ''}, je suis ${me}. J'arrive avec ${moving ? 'vos affaires' : 'votre colis'} (${delivery.tracking_code}).`,
+          arrivedMessage: `Bonjour ${delivery.recipient_name || ''}, je suis ${me}. Je suis arrivé avec ${moving ? 'vos affaires' : 'votre colis'} : ${delivery.dropoff_address}.`,
+        }
+      : null;
+
   return (
     <View style={common.screen}>
       <StatusBarBlue />
@@ -264,11 +309,83 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.mapContainer}>
           <WebView
+            ref={mapRef}
             originWhitelist={['*']}
-            source={{ html: buildRouteMapHtml(delivery), baseUrl: MAP_ORIGIN }}
+            source={{ html: mapHtml, baseUrl: MAP_ORIGIN }}
+            onMessage={(event) => event.nativeEvent.data === 'ready' && setMapReady(true)}
             style={{ flex: 1 }}
           />
         </View>
+
+        {/* Client qui a commandé (pas le destinataire) : messages, notes vocales, appel dans l'application */}
+        {CHAT_OPEN.includes(status) && !!delivery.client && (
+          <View style={styles.card}>
+            <View style={styles.arrivedTop}>
+              <View style={[styles.arrivedIcon, { backgroundColor: colors.primarySoft }]}>
+                <Icon name="user" size={15} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.chatName} numberOfLines={1}>
+                  {delivery.client.name}
+                </Text>
+                <Text style={styles.mutedText}>Client qui a commandé la course</Text>
+              </View>
+            </View>
+            <View style={styles.contactRow}>
+              <TouchableOpacity style={[styles.contactBtn, { backgroundColor: colors.primary }]} onPress={onOpenChat} accessibilityLabel="Écrire au client">
+                <Icon name="comment-dots" size={15} color={colors.white} />
+                <Text style={styles.contactBtnText}>Message</Text>
+                {chatUnread > 0 && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{chatUnread > 9 ? '9+' : chatUnread}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.contactBtn, { backgroundColor: colors.success }]}
+                onPress={() => onCall?.({ deliveryId: delivery.id, otherName: delivery.client.name, otherPhone: delivery.client.phone })}
+                accessibilityLabel="Appeler le client dans l'application">
+                <Icon name="headset" size={15} color={colors.white} />
+                <Text style={styles.contactBtnText}>Appel dans l'app</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Arrivé sur place : appeler ou écrire sur WhatsApp à la personne attendue */}
+        {contact && (
+          <View style={[styles.card, arrived ? styles.arrivedCard : null]}>
+            <View style={styles.arrivedTop}>
+              <View style={[styles.arrivedIcon, { backgroundColor: arrived ? colors.successSoft : colors.primarySoft }]}>
+                <Icon name={arrived ? 'map-marker-alt' : 'route'} size={16} color={arrived ? colors.success : colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.arrivedTitle}>
+                  {arrived
+                    ? 'Vous êtes arrivé'
+                    : remainingKm != null
+                      ? `Encore ${String(remainingKm.toFixed(1)).replace('.', ',')} km`
+                      : goingToPickup ? 'En route vers le départ' : 'En route vers le destinataire'}
+                </Text>
+                <Text style={styles.mutedText}>
+                  {arrived ? `Prévenez ${contact.name || contact.role} de votre arrivée.` : `Contact : ${contact.name || contact.role}`}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.contactRow}>
+              <TouchableOpacity style={[styles.contactBtn, { backgroundColor: colors.success }]} onPress={() => callPhone(contact.phone)}>
+                <Icon name="phone" size={14} color={colors.white} />
+                <Text style={styles.contactBtnText}>Appeler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.contactBtn, { backgroundColor: WHATSAPP_GREEN }]}
+                onPress={() => openWhatsApp(contact.phone, arrived ? contact.arrivedMessage : contact.message)}>
+                <Icon name="whatsapp" brand size={17} color={colors.white} />
+                <Text style={styles.contactBtnText}>WhatsApp</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         {/* Étape 1 : récupérer le colis */}
         {goingToPickup && (
@@ -282,7 +399,7 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
             <View style={styles.btnRow}>
               <SmallButton icon="directions" label="Itinéraire" onPress={() => handleOpenNavigation(delivery.pickup_latitude, delivery.pickup_longitude)} />
               {!!delivery.client?.phone && (
-                <SmallButton icon="phone" label="Appeler l'expéditeur" onPress={() => handleCall(delivery.client.phone)} />
+                <SmallButton icon="phone" label="Appeler l'expéditeur" onPress={() => callPhone(delivery.client.phone)} />
               )}
             </View>
 
@@ -313,7 +430,13 @@ export default function CourierDeliveryDetailScreen({ deliveryId, onBack }) {
                     <Text style={styles.recipientName}>{delivery.recipient_name}</Text>
                     <Text style={styles.recipientPhone}>{delivery.recipient_phone}</Text>
                   </View>
-                  <TouchableOpacity style={styles.callBtn} onPress={() => handleCall(delivery.recipient_phone)}>
+                  <TouchableOpacity
+                    style={[styles.callBtn, { backgroundColor: WHATSAPP_GREEN }]}
+                    onPress={() => openWhatsApp(delivery.recipient_phone, contact?.message)}
+                    accessibilityLabel="Écrire au destinataire sur WhatsApp">
+                    <Icon name="whatsapp" brand size={17} color={colors.white} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.callBtn} onPress={() => callPhone(delivery.recipient_phone)} accessibilityLabel="Appeler le destinataire">
                     <Icon name="phone" size={14} color={colors.white} />
                   </TouchableOpacity>
                 </View>
@@ -611,6 +734,65 @@ const styles = StyleSheet.create({
   },
   cardDisabled: {
     opacity: 0.6,
+  },
+  arrivedCard: {
+    borderWidth: 1.5,
+    borderColor: colors.success,
+  },
+  arrivedTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  arrivedIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrivedTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  contactRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  contactBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  contactBtnText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  chatName: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '800',
   },
   stepTitleRow: {
     flexDirection: 'row',

@@ -23,13 +23,13 @@ class PushNotificationService
      * @param array $data
      * @return bool
      */
-    public function sendToUser(User $user, string $title, string $body, array $data = []): bool
+    public function sendToUser(User $user, string $title, string $body, array $data = [], string $channelId = self::CHANNEL_DEFAULT): bool
     {
         if (!$user->expo_push_token) {
             return false;
         }
 
-        return $this->sendNotification($user->expo_push_token, $title, $body, $data);
+        return $this->sendNotification($user->expo_push_token, $title, $body, $data, $channelId);
     }
 
     /**

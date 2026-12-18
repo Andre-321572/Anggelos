@@ -37,6 +37,15 @@ class CourierController extends Controller
         }
 
         $profile = $user->courierProfile;
+
+        // Pendant une course, le client suit le livreur sur la carte : il reste en ligne
+        if ($profile->is_online && app(DispatchService::class)->isBusy($user->id)) {
+            return response()->json([
+                'message' => 'Terminez votre course en cours avant de passer hors ligne : le client suit votre position.',
+                'is_online' => true,
+            ], 409);
+        }
+
         $profile->is_online = !$profile->is_online;
         $profile->save();
 
@@ -75,6 +84,8 @@ class CourierController extends Controller
             'message' => 'Position GPS mise à jour',
             'latitude' => $profile->current_latitude,
             'longitude' => $profile->current_longitude,
+            // En course, l'application envoie sa position plus souvent (suivi en direct)
+            'in_delivery' => app(DispatchService::class)->isBusy($user->id),
         ]);
     }
 

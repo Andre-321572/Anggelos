@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientDeliveryController;
+use App\Http\Controllers\Api\DeliveryChatController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\MerchantApiController;
 use App\Http\Controllers\Api\PaymentController;
@@ -15,6 +16,11 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
+    // Écoute d'une note vocale : adresse avec jeton secret (lecteur audio sans en-tête d'authentification)
+    Route::get('/chat/audio/{message}/{token}', [DeliveryChatController::class, 'audio'])
+        ->middleware('throttle:120,1')
+        ->name('chat.audio');
+
     // Authentification publique (limitée contre le brute force)
     Route::middleware('throttle:auth')->group(function () {
         Route::post('/register/client', [AuthController::class, 'registerClient']);
@@ -27,6 +33,18 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/user/push-token', [AuthController::class, 'savePushToken']);
+
+        // Discussion livreur ↔ client qui a commandé : messages, notes vocales, appels
+        Route::get('/chat/inbox', [DeliveryChatController::class, 'inbox']);
+        Route::get('/chat/call-config', [DeliveryChatController::class, 'callConfig']);
+        Route::get('/deliveries/{id}/messages', [DeliveryChatController::class, 'messages']);
+        Route::post('/deliveries/{id}/messages', [DeliveryChatController::class, 'sendText']);
+        Route::post('/deliveries/{id}/messages/voice', [DeliveryChatController::class, 'sendVoice']);
+        Route::post('/deliveries/{id}/calls', [DeliveryChatController::class, 'startCall']);
+        Route::get('/calls/{call}', [DeliveryChatController::class, 'showCall']);
+        Route::post('/calls/{call}/answer', [DeliveryChatController::class, 'answerCall']);
+        Route::post('/calls/{call}/decline', [DeliveryChatController::class, 'declineCall']);
+        Route::post('/calls/{call}/end', [DeliveryChatController::class, 'endCall']);
         Route::post('/user/profile', [AuthController::class, 'updateProfile']);
         Route::post('/user/change-password', [AuthController::class, 'changePassword']);
 

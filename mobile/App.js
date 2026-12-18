@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, ActivityIndicator, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -10,10 +10,15 @@ import CourierDeliveryDetailScreen from './src/screens/CourierDeliveryDetailScre
 import ClientHomeScreen from './src/screens/ClientHomeScreen';
 import ClientTrackingScreen from './src/screens/ClientTrackingScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import ChatScreen from './src/screens/ChatScreen';
+import CallScreen from './src/screens/CallScreen';
+import MessageBanner from './src/components/MessageBanner';
 import { authService, restoreSession, setAuthToken } from './src/services/api';
 import { useCourierLocationSharing } from './src/services/courierLocation';
 import { useAutoUpdate } from './src/services/autoUpdate';
 import { registerForPushNotifications } from './src/services/notifications';
+import { useChatInbox } from './src/services/chatInbox';
+import { vibrate } from './src/utils/device';
 
 // Parcours d'accueil déjà vu sur ce téléphone
 const ONBOARDING_KEY = 'anggelos_onboarding_done';
@@ -27,6 +32,12 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [courierOnline, setCourierOnline] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(true);
+  // Discussion ouverte (id de la course), appel en cours, bandeau « nouveau message »
+  const [chatDeliveryId, setChatDeliveryId] = useState(null);
+  const [activeCall, setActiveCall] = useState(null);
+  const [banner, setBanner] = useState(null);
+  const handledCalls = useRef(new Set());
+  const seenMessages = useRef(new Map());
 
   const isApprovedCourier =
     currentUser?.role === 'courier' && currentUser?.courier_profile?.status === 'approved';
@@ -45,6 +56,51 @@ export default function App() {
   const courierLocation = useCourierLocationSharing(
     isApprovedCourier && (courierOnline || !!selectedDeliveryId)
   );
+
+  // Messages et appels entre le livreur et le client, tant que l'application est ouverte
+  const canChat = !!currentUser && (currentUser.role === 'client' || isApprovedCourier);
+  const { inbox, unreadFor, refresh: refreshInbox } = useChatInbox(canChat);
+
+  // Appel reçu : l'écran d'appel s'ouvre par-dessus tout le reste
+  const incomingCall = inbox.incoming_call;
+  useEffect(() => {
+    if (!incomingCall || activeCall || handledCalls.current.has(incomingCall.id)) return;
+    handledCalls.current.add(incomingCall.id);
+    setBanner(null);
+    setActiveCall({ key: `in-${incomingCall.id}`, mode: 'incoming', call: incomingCall });
+  }, [incomingCall?.id, !!activeCall]);
+
+  // Nouveau message reçu hors de la discussion : bandeau en haut de l'écran
+  useEffect(() => {
+    let latest = null;
+    inbox.unread.forEach((item) => {
+      const seen = seenMessages.current.get(item.delivery_id) || 0;
+      if (item.last_id > seen) {
+        seenMessages.current.set(item.delivery_id, item.last_id);
+        if (item.delivery_id !== chatDeliveryId && (!latest || item.last_id > latest.last_id)) latest = item;
+      }
+    });
+    if (latest) {
+      setBanner({ key: `${latest.delivery_id}-${latest.last_id}`, deliveryId: latest.delivery_id, from: latest.from, preview: latest.preview });
+      vibrate(250);
+    }
+  }, [inbox]);
+
+  const openChat = (deliveryId) => {
+    setBanner(null);
+    setChatDeliveryId(deliveryId);
+  };
+
+  const closeChat = () => {
+    setChatDeliveryId(null);
+    refreshInbox();
+  };
+
+  // Appel lancé depuis la discussion ou l'écran de la course
+  const startCall = ({ deliveryId, otherName, otherPhone }) => {
+    if (activeCall) return;
+    setActiveCall({ key: `out-${Date.now()}`, mode: 'outgoing', deliveryId, otherName, otherPhone });
+  };
 
   // Reprendre la session enregistrée sur le téléphone, et savoir si l'accueil a déjà été vu
   useEffect(() => {
@@ -84,6 +140,9 @@ export default function App() {
     setCurrentUser(null);
     setSelectedDeliveryId(null);
     setShowProfile(false);
+    setChatDeliveryId(null);
+    setActiveCall(null);
+    setBanner(null);
   };
 
   const handleRefreshUser = async () => {
@@ -143,7 +202,11 @@ export default function App() {
         return (
           <CourierDeliveryDetailScreen
             deliveryId={selectedDeliveryId}
+            location={courierLocation}
             onBack={() => setSelectedDeliveryId(null)}
+            chatUnread={unreadFor(selectedDeliveryId)}
+            onOpenChat={() => openChat(selectedDeliveryId)}
+            onCall={startCall}
           />
         );
       }
@@ -167,6 +230,9 @@ export default function App() {
         <ClientTrackingScreen
           deliveryId={selectedDeliveryId}
           onBack={() => setSelectedDeliveryId(null)}
+          chatUnread={unreadFor(selectedDeliveryId)}
+          onOpenChat={() => openChat(selectedDeliveryId)}
+          onCall={startCall}
         />
       );
     }
@@ -185,6 +251,27 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
       {renderContent()}
+
+      {canChat && (
+        <MessageBanner
+          banner={banner}
+          onOpen={() => banner && openChat(banner.deliveryId)}
+          onHide={() => setBanner(null)}
+        />
+      )}
+
+      {canChat && !!chatDeliveryId && (
+        <ChatScreen key={chatDeliveryId} deliveryId={chatDeliveryId} onClose={closeChat} onCall={startCall} />
+      )}
+
+      {canChat && !!activeCall && (
+        <CallScreen
+          key={activeCall.key}
+          session={activeCall}
+          onFinished={refreshInbox}
+          onClose={() => setActiveCall(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }

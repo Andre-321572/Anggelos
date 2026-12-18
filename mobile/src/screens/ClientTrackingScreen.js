@@ -7,7 +7,9 @@ import Icon from '../components/Icon';
 import StatusBarBlue from '../components/StatusBarBlue';
 import { buildRouteMapHtml } from '../components/routeMap';
 import { colors, common } from '../theme';
+import { callPhone, openWhatsApp } from '../utils/contact';
 import {
+  isMoving,
   PAYMENT_METHODS,
   PAYMENT_ICONS,
   PAYMENT_STATUS,
@@ -22,9 +24,16 @@ import {
 
 const POLL_MS = 5000;
 const CLOSED = ['delivered', 'cancelled'];
+const WHATSAPP_GREEN = '#25D366';
+// Discussion et appel dans l'application tant que la course est en cours
+const CHAT_OPEN = ['accepted', 'picked_up', 'in_transit'];
 
-export default function ClientTrackingScreen({ deliveryId, onBack }) {
+// « il y a 3 min » à partir d'un nombre de secondes
+const ago = (seconds) => (seconds < 90 ? 'il y a 1 min' : `il y a ${Math.round(seconds / 60)} min`);
+
+export default function ClientTrackingScreen({ deliveryId, onBack, chatUnread = 0, onOpenChat, onCall }) {
   const [delivery, setDelivery] = useState(null);
+  const [eta, setEta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -34,6 +43,7 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
     try {
       const res = await clientService.getDeliveryDetail(deliveryId);
       setDelivery(res.delivery);
+      setEta(res.courier_eta || null);
     } catch (err) {
       console.log('Error fetching delivery detail', err?.message);
     } finally {
@@ -59,15 +69,14 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   const courierLng = courierProfile?.current_longitude;
   const showCourierOnMap = !!courier && !isClosed && courierLat != null && courierLng != null;
 
+  // Le livreur glisse sur la carte jusqu'à sa nouvelle position, entre deux actualisations
+  const etaTarget = eta?.target || null;
   useEffect(() => {
     if (!mapReady || !webRef.current) return;
     const point = showCourierOnMap ? [Number(courierLat), Number(courierLng)] : null;
-    webRef.current.injectJavaScript(`window.setCourier(${JSON.stringify(point)}); true;`);
-  }, [mapReady, showCourierOnMap, courierLat, courierLng]);
-
-  const handleCall = (phoneNumber) => {
-    if (phoneNumber) Linking.openURL(`tel:${phoneNumber}`);
-  };
+    const options = { target: etaTarget, durationMs: POLL_MS - 300 };
+    webRef.current.injectJavaScript(`window.setCourier(${JSON.stringify(point)}, ${JSON.stringify(options)}); true;`);
+  }, [mapReady, showCourierOnMap, courierLat, courierLng, etaTarget]);
 
   const shareCode = () => {
     Share.share({
@@ -149,11 +158,15 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
           />
         </View>
 
-        {/* Statut */}
-        <View style={[styles.statusCard, { backgroundColor: statusSoft(status) }]}>
-          <Icon name={statusIcon(status)} size={16} color={statusColor(status)} />
-          <Text style={[styles.statusText, { color: statusColor(status) }]}>{statusLabel(status)}</Text>
-        </View>
+        {/* Temps d'arrivée du livreur, sinon le statut */}
+        {eta ? (
+          <EtaCard eta={eta} delivery={delivery} />
+        ) : (
+          <View style={[styles.statusCard, { backgroundColor: statusSoft(status) }]}>
+            <Icon name={statusIcon(status)} size={16} color={statusColor(status)} />
+            <Text style={[styles.statusText, { color: statusColor(status) }]}>{statusLabel(status)}</Text>
+          </View>
+        )}
 
         {/* Livreur */}
         {status === 'pending' ? (
@@ -176,21 +189,55 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
             </TouchableOpacity>
           </View>
         ) : courier ? (
-          <View style={[styles.card, styles.courierRow]}>
-            <View style={styles.courierAvatar}>
-              <Icon name={vehicleIcon(courierProfile?.vehicle_type)} size={16} color={colors.primary} />
+          <View style={styles.card}>
+            <View style={styles.courierRow}>
+              <View style={styles.courierAvatar}>
+                <Icon name={vehicleIcon(courierProfile?.vehicle_type)} size={16} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.courierName}>{courier.name}</Text>
+                <Text style={styles.mutedText}>
+                  {vehicleLabel(courierProfile?.vehicle_type)}
+                  {courierProfile?.vehicle_plate ? ` · ${courierProfile.vehicle_plate}` : ''}
+                </Text>
+              </View>
+              {!isClosed && (
+                <>
+                  <TouchableOpacity
+                    style={[styles.callBtn, { backgroundColor: WHATSAPP_GREEN }]}
+                    onPress={() =>
+                      openWhatsApp(courier.phone, `Bonjour ${courier.name}, je suis le client de la course ${delivery.tracking_code} sur Anggelos.`)
+                    }
+                    accessibilityLabel="Écrire au livreur sur WhatsApp">
+                    <Icon name="whatsapp" brand size={18} color={colors.white} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.callBtn} onPress={() => callPhone(courier.phone)} accessibilityLabel="Appeler le livreur">
+                    <Icon name="phone" size={14} color={colors.white} />
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.courierName}>{courier.name}</Text>
-              <Text style={styles.mutedText}>
-                {vehicleLabel(courierProfile?.vehicle_type)}
-                {courierProfile?.vehicle_plate ? ` · ${courierProfile.vehicle_plate}` : ''}
-              </Text>
-            </View>
-            {!isClosed && (
-              <TouchableOpacity style={styles.callBtn} onPress={() => handleCall(courier.phone)} accessibilityLabel="Appeler le livreur">
-                <Icon name="phone" size={14} color={colors.white} />
-              </TouchableOpacity>
+
+            {/* Écrire, envoyer une note vocale ou appeler sans quitter l'application */}
+            {CHAT_OPEN.includes(status) && (
+              <View style={styles.chatRow}>
+                <TouchableOpacity style={styles.chatBtn} onPress={onOpenChat} accessibilityLabel="Écrire au livreur">
+                  <Icon name="comment-dots" size={15} color={colors.white} />
+                  <Text style={styles.chatBtnText}>Message</Text>
+                  {chatUnread > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{chatUnread > 9 ? '9+' : chatUnread}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.chatBtn, { backgroundColor: colors.success }]}
+                  onPress={() => onCall?.({ deliveryId: delivery.id, otherName: courier.name, otherPhone: courier.phone })}
+                  accessibilityLabel="Appeler le livreur dans l'application">
+                  <Icon name="headset" size={15} color={colors.white} />
+                  <Text style={styles.chatBtnText}>Appel dans l'app</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         ) : null}
@@ -268,6 +315,45 @@ export default function ClientTrackingScreen({ deliveryId, onBack }) {
   );
 }
 
+function EtaCard({ eta, delivery }) {
+  const moving = isMoving(delivery.vehicle_type);
+  const who = moving ? 'Le déménageur' : 'Le livreur';
+  const goods = moving ? 'Vos affaires sont' : 'Le colis est';
+  const toPickup = eta.target === 'pickup';
+  const recipient = (delivery.recipient_name || '').split(' ')[0] || 'le destinataire';
+
+  let title;
+  let text;
+  if (!eta.available) {
+    title = `${who} est en route`;
+    text = 'Le temps d\'arrivée s\'affichera dès que sa position sera disponible.';
+  } else if (eta.arrived) {
+    title = toPickup ? `${who} est arrivé` : `${who} est chez ${recipient}`;
+    text = toPickup ? 'Il est au point de départ.' : 'La remise est en cours.';
+  } else {
+    title = toPickup ? `Arrive dans ${eta.minutes} min` : `Livraison dans ${eta.minutes} min`;
+    text = toPickup
+      ? `${who} vient au point de départ · ${String(eta.distance_km).replace('.', ',')} km`
+      : `${goods} en route vers ${recipient} · ${String(eta.distance_km).replace('.', ',')} km`;
+  }
+
+  const tint = eta.arrived ? colors.success : colors.primary;
+  return (
+    <View style={[styles.etaCard, { borderColor: tint }]}>
+      <View style={[styles.etaIcon, { backgroundColor: eta.arrived ? colors.successSoft : colors.primarySoft }]}>
+        <Icon name={eta.arrived ? 'map-marker-alt' : eta.available ? 'clock' : 'route'} size={18} color={tint} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.etaTitle, { color: tint }]}>{title}</Text>
+        <Text style={styles.etaText}>{text}</Text>
+        {eta.available && eta.stale && eta.location_age_seconds != null && (
+          <Text style={styles.etaStale}>Dernière position reçue {ago(eta.location_age_seconds)}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 function InfoLine({ icon, color, label, value, last = false }) {
   return (
     <View style={[styles.infoLine, last && { marginBottom: 0 }]}>
@@ -322,6 +408,36 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     marginBottom: 12,
   },
+  etaCard: {
+    ...common.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    marginBottom: 12,
+  },
+  etaIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etaTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  etaText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  etaStale: {
+    color: colors.warning,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
   statusCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -369,6 +485,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  chatBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+  },
+  chatBtnText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '800',
   },
   courierAvatar: {
     width: 44,

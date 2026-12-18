@@ -33,7 +33,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Toute l'API : 60 requêtes/minute par utilisateur connecté, sinon par IP
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+            // Suivi en direct, discussion et appels interrogent le serveur toutes les quelques secondes
+            return Limit::perMinute(180)->by($request->user()?->id ?: $request->ip());
         });
 
         // Connexion & inscription : 5 essais/minute par email+IP, 30/minute par IP

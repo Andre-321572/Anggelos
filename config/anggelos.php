@@ -20,6 +20,24 @@ return [
     | "Tarification") et âge maximal de la position GPS d'un livreur.
     */
     'dispatch_radius_km' => (float) env('ANGGELOS_DISPATCH_RADIUS_KM', 5),
+
+    /*
+    | Appels dans l'application (WebRTC). Les serveurs STUN permettent aux deux
+    | téléphones de se trouver ; un serveur TURN (relais) est nécessaire quand
+    | l'opérateur mobile bloque la connexion directe. Pour en ajouter un :
+    | ANGGELOS_TURN_URL=turn:serveur:3478,turns:serveur:443
+    | ANGGELOS_TURN_USERNAME=...  ANGGELOS_TURN_CREDENTIAL=...
+    */
+    'webrtc' => [
+        'ice_servers' => array_values(array_filter([
+            ['urls' => ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']],
+            env('ANGGELOS_TURN_URL') ? [
+                'urls' => array_map('trim', explode(',', (string) env('ANGGELOS_TURN_URL'))),
+                'username' => env('ANGGELOS_TURN_USERNAME'),
+                'credential' => env('ANGGELOS_TURN_CREDENTIAL'),
+            ] : null,
+        ])),
+    ],
     'location_max_age_minutes' => 10,
 
     /*

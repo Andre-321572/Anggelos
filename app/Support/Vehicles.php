@@ -42,6 +42,19 @@ final class Vehicles
     ];
 
     /** Règle de validation Laravel : un des types connus. */
+    // Vitesse moyenne en ville (km/h), pour le temps d'arrivée estimé
+    public const AVG_SPEED_KMH = [
+        self::MOTORCYCLE => 25,
+        self::CAR => 22,
+        self::VAN => 20,
+        self::TRUCK => 18,
+    ];
+
+    public static function speedKmh(?string $type): float
+    {
+        return (float) (self::AVG_SPEED_KMH[$type] ?? self::AVG_SPEED_KMH[self::MOTORCYCLE]);
+    }
+
     public static function rule(): string
     {
         return 'in:' . implode(',', array_keys(self::LABELS));

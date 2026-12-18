@@ -243,6 +243,60 @@ export const courierService = {
   },
 };
 
+// Discussion livreur ↔ client qui a commandé : messages, notes vocales, appels dans l'application
+export const chatService = {
+  getMessages: async (deliveryId, after = 0) => {
+    const res = await apiClient.get(`/deliveries/${deliveryId}/messages`, { params: after ? { after } : {} });
+    return res.data;
+  },
+
+  sendText: async (deliveryId, body) => {
+    const res = await apiClient.post(`/deliveries/${deliveryId}/messages`, { body });
+    return res.data;
+  },
+
+  // audio : data URL base64 enregistrée dans l'application ; duration en secondes
+  sendVoice: async (deliveryId, audio, duration) => {
+    const res = await apiClient.post(`/deliveries/${deliveryId}/messages/voice`, { audio, duration }, { timeout: 60000 });
+    return res.data;
+  },
+
+  inbox: async () => {
+    const res = await apiClient.get('/chat/inbox', { timeout: 15000 });
+    return res.data;
+  },
+
+  callConfig: async () => {
+    const res = await apiClient.get('/chat/call-config', { timeout: 15000 });
+    return res.data;
+  },
+
+  startCall: async (deliveryId, offer) => {
+    const res = await apiClient.post(`/deliveries/${deliveryId}/calls`, { offer });
+    return res.data;
+  },
+
+  getCall: async (callId) => {
+    const res = await apiClient.get(`/calls/${callId}`, { timeout: 10000 });
+    return res.data;
+  },
+
+  answerCall: async (callId, answer) => {
+    const res = await apiClient.post(`/calls/${callId}/answer`, { answer });
+    return res.data;
+  },
+
+  declineCall: async (callId) => {
+    const res = await apiClient.post(`/calls/${callId}/decline`);
+    return res.data;
+  },
+
+  endCall: async (callId) => {
+    const res = await apiClient.post(`/calls/${callId}/end`);
+    return res.data;
+  },
+};
+
 // Moyens de paiement (Espèces, Mixx by Yas, Moov Money)
 export const paymentService = {
   getMethods: async () => {

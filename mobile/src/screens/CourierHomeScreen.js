@@ -156,7 +156,10 @@ export default function CourierHomeScreen({
       onOnlineChange(res.is_online);
       if (tab === 'available') loadData({ silent: true });
     } catch (err) {
-      Alert.alert('Erreur', err.response?.data?.message || err.message || 'Impossible de changer de statut.');
+      Alert.alert(
+        err.response?.status === 409 ? 'Course en cours' : 'Erreur',
+        err.response?.data?.message || err.message || 'Impossible de changer de statut.'
+      );
     } finally {
       setTogglingOnline(false);
     }

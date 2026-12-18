@@ -164,6 +164,8 @@ class ClientDeliveryController extends Controller
 
         return response()->json([
             'delivery' => $delivery->makeVisible('otp_code'),
+            // Temps d'arrivée du livreur (au départ, puis chez le destinataire)
+            'courier_eta' => app(\App\Services\EtaService::class)->forDelivery($delivery),
         ]);
     }
 

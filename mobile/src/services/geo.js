@@ -74,3 +74,14 @@ export async function getCurrentPosition() {
     return last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
   }
 }
+
+/** Distance à vol d'oiseau en km entre deux points { latitude, longitude }. */
+export function distanceKm(a, b) {
+  if (!a || !b) return null;
+  const rad = (deg) => (Number(deg) * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
