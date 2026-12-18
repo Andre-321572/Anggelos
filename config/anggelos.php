@@ -7,11 +7,12 @@ return [
     | Soit un chemin sous public/ (déposer le fichier par FTP dans
     | public/downloads/), soit une URL complète (ex. lien de build EAS).
     |
-    | Par défaut : fichier APK du build EAS 8ffd3857 (profil preview, canal preview).
+    | Par défaut : fichier APK du build EAS 5818a7bf (profil preview, canal preview,
+    | commit 3a30b90 : déménagement, signature et notes, module d'alertes).
     | Expo supprime ce fichier le 1er janvier 2027 : avant cette date, déposer l'APK
     | dans public/downloads/anggelos.apk et remettre '/downloads/anggelos.apk' ici.
     */
-    'apk_url' => env('ANGGELOS_APK_URL', 'https://expo.dev/artifacts/eas/O74vA1s7YTcSkURhAYGih3htHdvXpoYyjRKtsmLCe3U.apk'),
+    'apk_url' => env('ANGGELOS_APK_URL', 'https://expo.dev/artifacts/eas/J02B-dJUUthOaiyPPpQIVE9X7x5lgfF5mIqgmuug2hQ.apk'),
     'apk_version' => env('ANGGELOS_APK_VERSION', '1.0.0'),
 
     /*
