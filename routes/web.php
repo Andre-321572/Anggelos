@@ -10,6 +10,20 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/telecharger/android', [HomeController::class, 'downloadApk'])->name('download.apk');
 
+// Images du site (public/images) : normalement servies directement par le serveur web.
+// Chez LWS, une image tout juste déposée par FTP peut rester « introuvable » pour le
+// serveur web pendant un long moment (cache), alors que PHP la voit déjà : la demande
+// arrive alors ici et Laravel envoie le fichier lui-même. Sans session ni cookie, pour
+// que la réponse puisse être mise en cache sans risque.
+Route::get('/images/{file}', function (string $file) {
+    $path = public_path('images/' . $file);
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, ['Cache-Control' => 'public, max-age=604800']);
+})->where('file', '[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*\.(png|jpe?g|webp|gif|ico)')
+    ->withoutMiddleware('web')
+    ->name('site.image');
+
 // Authentification Admin Web
 Route::get('/admin/login', [AdminDashboardController::class, 'showLoginForm'])->name('admin.login');
 Route::post('/admin/login', [AdminDashboardController::class, 'login'])->middleware('throttle:auth');
